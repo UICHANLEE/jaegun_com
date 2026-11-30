@@ -62,16 +62,16 @@ select is(
     from public.consent_documents as document
     join (
       values
-        ('privacy_policy'::text, '/legal/privacy/2026-10-14'::text, '67efb4d62726b98fc25ee47d35846cc22275089e3934e1a6928c1489ba4f28fb'::text),
-        ('sensitive_information'::text, '/legal/sensitive/2026-10-14'::text, '4435c25cb223996ce37f9b756a0477d445d157cebbb3d11e8afff945d2726664'::text),
-        ('overseas_transfer'::text, '/legal/overseas/2026-10-14'::text, '0e562b7b0c18ed61684aabebb6307152f5508ca4647d01dbd27cb3d444a47d62'::text),
-        ('terms_of_service'::text, '/legal/terms/2026-10-14'::text, '5e40c29280f72f98d497220030fba13333808cf90e1350411d0c905871cc7908'::text),
-        ('community_guidelines'::text, '/legal/community/2026-10-14'::text, '42399002842b5d3fb7d19c15ae4721deab99401d42790722f4825d9092bcd8a6'::text)
+        ('privacy_policy'::text, '/legal/privacy/2026-11-23'::text, '52ef32fc887c4fc51a5deb143df0e44b28dc14e85ed3ce9d6cae4f4485b5bbb2'::text),
+        ('sensitive_information'::text, '/legal/sensitive/2026-11-23'::text, '160090cb072a66a547a9dc64f5b19a76d03ae4d9c6611b31c7c0c876d1569748'::text),
+        ('overseas_transfer'::text, '/legal/overseas/2026-11-23'::text, 'b40a2772f48c8f17809a8fdbb69cc13c53325806b0107dc77466b595310a6a65'::text),
+        ('terms_of_service'::text, '/legal/terms/2026-11-23'::text, '9f5c6d6427ef1afb1105ee09451157a5ca88547afeba617f384b6716a57a0395'::text),
+        ('community_guidelines'::text, '/legal/community/2026-11-23'::text, 'b8a738795226e6d76ebf4749dd41677fc7235714da5e248a1ae6999819911320'::text)
     ) as expected(document_key, document_url, content_sha256)
       on expected.document_key = document.document_key
      and expected.document_url = document.document_url
      and expected.content_sha256 = document.content_sha256
-    where document.version = '2026-10-14'
+    where document.version = '2026-11-23'
       and document.retired_at is null
       and document.required
       and document.locale = 'ko-KR'
@@ -397,11 +397,11 @@ values
       "display_name":"동의 완료 회원",
       "consent_contract":"required-consents-v2",
       "accepted_required_consents":{
-        "privacy_policy":{"accepted":true,"version":"2026-08-30"},
-        "sensitive_information":{"accepted":true,"version":"2026-08-30"},
-        "overseas_transfer":{"accepted":true,"version":"2026-08-30"},
-        "terms_of_service":{"accepted":true,"version":"2026-08-30"},
-        "community_guidelines":{"accepted":true,"version":"2026-08-30"}
+        "privacy_policy":{"accepted":true,"version":"2026-11-23"},
+        "sensitive_information":{"accepted":true,"version":"2026-11-23"},
+        "overseas_transfer":{"accepted":true,"version":"2026-11-23"},
+        "terms_of_service":{"accepted":true,"version":"2026-11-23"},
+        "community_guidelines":{"accepted":true,"version":"2026-11-23"}
       },
       "accepted_at":"1900-01-01T00:00:00Z"
     }'::jsonb
@@ -414,13 +414,42 @@ values
       "consent_contract":"required-consents-v2",
       "accepted_required_consents":{
         "privacy_policy":{"accepted":true,"version":"forged-future-version"},
-        "sensitive_information":{"accepted":true,"version":"2026-08-30"},
-        "overseas_transfer":{"accepted":true,"version":"2026-08-30"},
-        "terms_of_service":{"accepted":true,"version":"2026-08-30"},
-        "community_guidelines":{"accepted":false,"version":"2026-08-30"}
+        "sensitive_information":{"accepted":true,"version":"2026-11-23"},
+        "overseas_transfer":{"accepted":true,"version":"2026-11-23"},
+        "terms_of_service":{"accepted":true,"version":"2026-11-23"},
+        "community_guidelines":{"accepted":false,"version":"2026-11-23"}
       }
     }'::jsonb
   );
+
+-- Auth-owned Google evidence for authorized sensitive operations. AAL1-only
+-- denial fixtures below intentionally do not call this helper.
+insert into auth.identities(provider_id,user_id,identity_data,provider)
+select id::text,id,jsonb_build_object('sub',id::text),'google' from auth.users where id in(
+ 'a1100000-0000-4000-8000-000000000001','b1100000-0000-4000-8000-000000000001',
+ 'c1100000-0000-4000-8000-000000000001','d1100000-0000-4000-8000-000000000001',
+ 'e1100000-0000-4000-8000-000000000001','a1200000-0000-4000-8000-000000000001',
+ 'b1200000-0000-4000-8000-000000000001');
+insert into auth.sessions(id,user_id,created_at,updated_at,aal)
+select user_id,user_id,statement_timestamp(),statement_timestamp(),'aal1' from auth.identities
+where provider='google' and user_id in(
+ 'a1100000-0000-4000-8000-000000000001','b1100000-0000-4000-8000-000000000001',
+ 'c1100000-0000-4000-8000-000000000001','d1100000-0000-4000-8000-000000000001',
+ 'e1100000-0000-4000-8000-000000000001','a1200000-0000-4000-8000-000000000001',
+ 'b1200000-0000-4000-8000-000000000001');
+insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
+select gen_random_uuid(),id,statement_timestamp(),statement_timestamp(),'oauth' from auth.sessions where id=user_id and user_id in(
+ 'a1100000-0000-4000-8000-000000000001','b1100000-0000-4000-8000-000000000001',
+ 'c1100000-0000-4000-8000-000000000001','d1100000-0000-4000-8000-000000000001',
+ 'e1100000-0000-4000-8000-000000000001','a1200000-0000-4000-8000-000000000001',
+ 'b1200000-0000-4000-8000-000000000001');
+create function pg_temp.release_google_claims(actor uuid) returns text
+language sql security definer set search_path=pg_catalog as $$
+ select jsonb_build_object('sub',actor,'session_id',actor,'role','authenticated','is_anonymous',false,'aud','authenticated',
+ 'iat',floor(extract(epoch from statement_timestamp())),'exp',floor(extract(epoch from statement_timestamp()))+3600,'aal','aal1',
+ 'amr',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',
+ (select floor(extract(epoch from updated_at)) from auth.mfa_amr_claims where session_id=actor and authentication_method='oauth'))))::text;
+$$;
 
 select is(
   (
@@ -1477,12 +1506,12 @@ select is(
   'blocker no longer sees the blocked profile in ordinary member views'
 );
 select is(
-  (select count(*) from public.posts where id = '91000000-0000-4000-8000-000000000001'),
+  (select count(*) from public.list_community_posts('91000000-0000-4000-8000-000000000001')),
   0::bigint,
   'blocker no longer sees blocked-user posts'
 );
 select is(
-  (select count(*) from public.comments where id = '92000000-0000-4000-8000-000000000001'),
+  (select count(*) from public.list_community_comments(array['91000000-0000-4000-8000-000000000001']::uuid[], '92000000-0000-4000-8000-000000000001')),
   0::bigint,
   'blocker no longer sees blocked-user comments'
 );
@@ -1527,7 +1556,7 @@ select is(
   'blocked user view is not silently altered by another user blocking them'
 );
 select is(
-  (select count(*) from public.posts where id = '91000000-0000-4000-8000-000000000003'),
+  (select count(*) from public.list_community_posts('91000000-0000-4000-8000-000000000003')),
   1::bigint,
   'blocked user still sees blocker ordinary content'
 );
@@ -1541,9 +1570,9 @@ select set_config(
 select set_config('request.jwt.claim.sub', 'd1100000-0000-4000-8000-000000000001', true);
 set local role authenticated;
 select is(
-  (select count(*) from public.posts where id = '91000000-0000-4000-8000-000000000001'),
+  (select count(*) from public.list_community_posts('91000000-0000-4000-8000-000000000001')),
   1::bigint,
-  'exact-scope moderator retains evidence visibility despite a reporter block'
+  'same-church moderator sees normally published content without inheriting a reporter block'
 );
 
 reset role;
@@ -1610,7 +1639,7 @@ insert into public.user_consents (
 values (
   'b1100000-0000-4000-8000-000000000001',
   'privacy_policy',
-  '2026-10-14',
+  '2026-11-23',
   false,
   'app',
   pg_catalog.clock_timestamp()
@@ -1661,10 +1690,11 @@ select is(
   0::bigint,
   'closed-gate direct REST governance reads return zero rows'
 );
-select is(
-  (select count(*) from public.posts),
-  0::bigint,
-  'closed-gate direct REST post reads return zero rows'
+select throws_ok(
+  $$select * from public.posts$$,
+  '42501',
+  null,
+  'raw post reads have no grant regardless of the consent gate'
 );
 select is(
   (select count(*) from public.messages),
@@ -1895,16 +1925,16 @@ select throws_ok(
   'closed-gate delegation revocation rejects before delegation lookup'
 );
 select throws_ok(
-  $$select public.delete_meeting_minute(
-    '96000000-0000-4000-8000-000000000309'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000309', 1, gen_random_uuid(), '동의 경계 삭제 검증', auth.uid()
   )$$,
   '42501',
   'current_required_consents_required',
   'closed-gate minute deletion rejects before minute lookup'
 );
 select throws_ok(
-  $$select public.delete_ledger_entry(
-    '96000000-0000-4000-8000-000000000310'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000310', 1, gen_random_uuid(), '동의 경계 취소 검증', auth.uid()
   )$$,
   '42501',
   'current_required_consents_required',
@@ -1922,11 +1952,11 @@ select is(
   (
     public.save_my_privacy_preferences_v2(
       '{
-        "privacy_policy":"2026-10-14",
-        "sensitive_information":"2026-10-14",
-        "overseas_transfer":"2026-10-14",
-        "terms_of_service":"2026-10-14",
-        "community_guidelines":"2026-10-14"
+        "privacy_policy":"2026-11-23",
+        "sensitive_information":"2026-11-23",
+        "overseas_transfer":"2026-11-23",
+        "terms_of_service":"2026-11-23",
+        "community_guidelines":"2026-11-23"
       }'::jsonb,
       true,
       true,
@@ -1956,7 +1986,7 @@ select ok(
       )
       where user_id = auth.uid()
     ) = 1
-    and (select count(*) from public.posts where author_id = auth.uid()) >= 1
+    and (select count(*) from public.list_community_posts() as post where (post->>'is_owner')::boolean) >= 1
     and (select count(*) from public.messages where sender_id = auth.uid()) >= 1
     and (select count(*) from public.governance_scopes) >= 1,
   'five-document re-consent restores profile, roster, post, message, and governance access'
@@ -2085,10 +2115,10 @@ select throws_ok(
   null,
   'partial unique index prevents concurrent duplicate active reports'
 );
--- Exact moderator scope and AAL2 sanctions -------------------------------
+-- Exact moderator scope and recent Google sanctions -----------------------
 select set_config(
   'request.jwt.claims',
-  '{"sub":"e1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('e1100000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'e1100000-0000-4000-8000-000000000001', true);
@@ -2128,7 +2158,7 @@ select throws_ok(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"a1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('a1100000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'a1100000-0000-4000-8000-000000000001', true);
@@ -2158,14 +2188,14 @@ select throws_ok(
     (select id from test_reports)
   ),
   '42501',
-  'aal2_required:moderation_sanction',
-  'AAL1 moderator cannot record a sanction'
+  'recent_google_authentication_required:moderation_sanction',
+  'moderator without recent Google proof cannot record a sanction'
 );
 
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"d1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('d1100000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'd1100000-0000-4000-8000-000000000001', true);
@@ -2181,7 +2211,7 @@ select is(
     ) ->> 'status'
   ),
   'resolved',
-  'AAL2 exact-scope moderator can resolve with a bounded action'
+  'recent Google exact-scope moderator can resolve with a bounded action'
 );
 select ok(
   exists (
@@ -2191,7 +2221,7 @@ select ok(
   'moderation resolution is audit logged'
 );
 
--- High-risk governance mutation also fails at the DB AAL boundary.
+-- High-risk governance mutations also require server Google evidence.
 reset role;
 select set_config(
   'request.jwt.claims',
@@ -2212,14 +2242,14 @@ select throws_ok(
     'd1100000-0000-4000-8000-000000000001'
   ),
   '42501',
-  'aal2_required:governance_office_assignments.insert',
-  'AAL1 platform administrator cannot assign a governance office'
+  'recent_google_authentication_required:governance_office_assignments.insert',
+  'platform administrator without Google proof cannot assign a governance office'
 );
 
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"a1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('a1100000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'a1100000-0000-4000-8000-000000000001', true);
@@ -2235,7 +2265,7 @@ select lives_ok(
     pg_catalog.current_setting('test.release_service_year')::integer,
     'd1100000-0000-4000-8000-000000000001'
   ),
-  'AAL2 platform administrator can assign the explicit church pastor'
+  'recent Google platform administrator can assign the explicit church pastor'
 );
 
 reset role;
@@ -2257,14 +2287,14 @@ select throws_ok(
     'b1100000-0000-4000-8000-000000000001'
   ),
   '42501',
-  'aal2_required:governance_authority_delegations.insert',
-  'AAL1 pastor cannot grant a governance delegation'
+  'recent_google_authentication_required:governance_authority_delegations.insert',
+  'pastor without recent Google proof cannot grant a governance delegation'
 );
 
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"d1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('d1100000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'd1100000-0000-4000-8000-000000000001', true);
@@ -2279,7 +2309,7 @@ select lives_ok(
     ),
     'b1100000-0000-4000-8000-000000000001'
   ),
-  'AAL2 pastor can grant a bounded exact-scope delegation'
+  'recent Google pastor can grant a bounded exact-scope delegation'
 );
 
 -- Quarantine scanner leases, validation, and stale-worker fencing -----------
@@ -3621,7 +3651,7 @@ select is(
   'current account can detach its installation during logout'
 );
 
--- Account deletion requires AAL2 or independently verified service proof. ---
+-- Account deletion requires recent Google or independently verified service proof.
 select set_config('request.jwt.claims', '', true);
 select set_config('request.jwt.claim.sub', 'a1200000-0000-4000-8000-000000000001', true);
 set local role authenticated;
@@ -3643,14 +3673,14 @@ set local role authenticated;
 select throws_ok(
   $$select public.request_account_deletion('계정 삭제', 'AAL1 거부', 'untrusted-client-nonce')$$,
   '42501',
-  'aal2_required:account_deletion_request',
-  'client-provided reauth nonce cannot substitute for AAL2'
+  'recent_google_authentication_required:account_deletion_request',
+  'client-provided reauth nonce cannot substitute for recent Google proof'
 );
 
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"a1200000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('a1200000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'a1200000-0000-4000-8000-000000000001', true);
@@ -3658,7 +3688,7 @@ set local role authenticated;
 select is(
   (public.request_account_deletion('계정 삭제', 'AAL2 요청', null) ->> 'status'),
   'requested',
-  'AAL2 member receives a cancellable deletion request with grace period'
+  'recent Google member receives a cancellable deletion request with grace period'
 );
 select ok(
   (
@@ -3678,7 +3708,7 @@ select is(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"b1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('b1100000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'b1100000-0000-4000-8000-000000000001', true);
@@ -4021,7 +4051,7 @@ where organization.slug = 'jaegun-bupyeong';
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"a1200000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('a1200000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'a1200000-0000-4000-8000-000000000001', true);
@@ -4097,7 +4127,7 @@ where id = '98000000-0000-4000-8000-000000000001';
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"a1200000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('a1200000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'a1200000-0000-4000-8000-000000000001', true);
@@ -4321,7 +4351,7 @@ select ok(
 );
 select set_config(
   'request.jwt.claims',
-  '{"sub":"a1200000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',
+  pg_temp.release_google_claims('a1200000-0000-4000-8000-000000000001'),
   true
 );
 select set_config('request.jwt.claim.sub', 'a1200000-0000-4000-8000-000000000001', true);
@@ -4577,7 +4607,7 @@ select ok(
 );
 
 select set_config('request.jwt.claim.sub', 'd1100000-0000-4000-8000-000000000001', true);
-select set_config('request.jwt.claims', '{"sub":"d1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims',pg_temp.release_google_claims('d1100000-0000-4000-8000-000000000001'),true);
 set local role authenticated;
 select throws_ok(
   $$select claimed_by from public.organizations limit 1$$,
@@ -4714,7 +4744,7 @@ insert into public.user_consents (
 values (
   'c1100000-0000-4000-8000-000000000001',
   'privacy_policy',
-  '2026-10-14',
+  '2026-11-23',
   false,
   'app',
   pg_catalog.clock_timestamp()
@@ -4744,7 +4774,7 @@ select set_config(
   true
 );
 select set_config('request.jwt.claim.sub', 'e1100000-0000-4000-8000-000000000001', true);
-select set_config('request.jwt.claims', '{"sub":"e1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims',pg_temp.release_google_claims('e1100000-0000-4000-8000-000000000001'),true);
 set local role authenticated;
 select throws_ok(
   $$select public.set_governance_offices(
@@ -4803,7 +4833,7 @@ select throws_ok(
 );
 reset role;
 select set_config('request.jwt.claim.sub', 'a1100000-0000-4000-8000-000000000001', true);
-select set_config('request.jwt.claims', '{"sub":"a1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims',pg_temp.release_google_claims('a1100000-0000-4000-8000-000000000001'),true);
 set local role authenticated;
 select throws_ok(
   $$select public.set_governance_offices(
@@ -4863,7 +4893,7 @@ select throws_ok(
 reset role;
 
 select set_config('request.jwt.claim.sub', 'd1100000-0000-4000-8000-000000000001', true);
-select set_config('request.jwt.claims', '{"sub":"d1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims',pg_temp.release_google_claims('d1100000-0000-4000-8000-000000000001'),true);
 set local role authenticated;
 select ok(
   (
@@ -4881,8 +4911,8 @@ select ok(
     )
     where user_id = 'c1100000-0000-4000-8000-000000000001'
   ) = 0
-  and (select count(*) from public.posts where author_id = 'c1100000-0000-4000-8000-000000000001') = 0
-  and (select count(*) from public.comments where author_id = 'c1100000-0000-4000-8000-000000000001') = 0
+  and (select count(*) from public.list_community_posts() as post where post->>'author_id' = 'c1100000-0000-4000-8000-000000000001') = 0
+  and (select count(*) from public.list_community_comments(array['91000000-0000-4000-8000-000000000001']::uuid[]) as comment where comment->>'author_id' = 'c1100000-0000-4000-8000-000000000001') = 0
   and (select count(*) from public.messages where conversation_id = '96000000-0000-4000-8000-000000000101') = 0,
   'target withdrawal hides profile, roster, posts, comments, and direct messages'
 );
@@ -4931,19 +4961,19 @@ select ok(
   exists (
     select 1
     from public.list_moderation_reports(null, 50) as report
-    where report.reported_user_id = 'c1100000-0000-4000-8000-000000000001'
+    where report.reported_user_id is null
   ),
-  'authorized moderator retains immutable report evidence through the redacting RPC'
+  'authorized moderator retains a redacted incident queue without raw author identity'
 );
 select ok(
   exists (
     select 1
     from public.list_moderation_reports(null, 50) as report
-    where report.reported_user_id = 'c1100000-0000-4000-8000-000000000001'
-      and report.target_author_name = '동의 갱신 필요 회원'
-      and report.evidence_summary = '동의 갱신 필요 회원'
+    where report.reported_user_id is null
+      and report.target_author_name = '신고 대상'
+      and report.details is null
   ),
-  'moderation RPC preserves evidence while pseudonymizing the withdrawn target'
+  'moderation queue requires reason-bound incident access before evidence or author investigation'
 );
 
 reset role;
@@ -4987,6 +5017,7 @@ select set_config(
   pg_catalog.make_date(private.current_service_year(), 1, 2)::text,
   true
 );
+select set_config('test.closed_exec_scope',(select id::text from public.governance_scopes where organization_id=current_setting('test.closed_exec_org')::uuid and scope_type='church'),true);
 insert into public.executive_office_assignments (
   membership_id, service_year, office_code, assigned_by
 )
@@ -5049,13 +5080,21 @@ values (
   'e1100000-0000-4000-8000-000000000001',
   '다른교회 임원'
 );
+insert into private.scoped_records(id,kind,scope_id,service_year,record_date,title,body,status,author_id)
+select m.id,'minutes',s.id,m.meeting_year,m.meeting_date,m.title,m.body,m.status,m.author_id
+from public.meeting_minutes m join public.governance_scopes s on s.organization_id=m.organization_id
+where m.id='96000000-0000-4000-8000-000000000201';
+insert into private.scoped_records(id,kind,scope_id,service_year,record_date,title,body,status,entry_type,category,amount,author_id)
+select l.id,'finance',s.id,l.fiscal_year,l.entry_date,l.description,coalesce(l.memo,''),'published',l.entry_type,l.category,l.amount,l.author_id
+from public.ledger_entries l join public.governance_scopes s on s.organization_id=l.organization_id
+where l.id='96000000-0000-4000-8000-000000000202';
 insert into public.user_consents (
   user_id, document_key, document_version, accepted, source, withdrawn_at
 )
 values (
   'e1100000-0000-4000-8000-000000000001',
   'privacy_policy',
-  '2026-10-14',
+  '2026-11-23',
   false,
   'app',
   pg_catalog.clock_timestamp()
@@ -5071,42 +5110,36 @@ select ok(
   'closed-gate executive sees zero assignment, minutes, and ledger rows'
 );
 select throws_ok(
-  $$select public.save_meeting_minute(
-    '96000000-0000-4000-8000-000000000201',
-    false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    '변경 시도', '본문 변경 시도', 'draft'
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000201', current_setting('test.closed_exec_scope')::uuid, null,
+    'minutes',1,current_setting('test.closed_exec_date')::date,'변경 시도','본문 변경 시도','draft',
+    null,null,null,'KRW',gen_random_uuid(),auth.uid()
   )$$,
   '42501',
   'current_required_consents_required',
   'closed-gate executive cannot update an existing meeting minute by RPC'
 );
 select throws_ok(
-  $$select public.delete_meeting_minute(
-    '96000000-0000-4000-8000-000000000201'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000201',1,gen_random_uuid(),'동의 경계 삭제 검증',auth.uid()
   )$$,
   '42501',
   'current_required_consents_required',
   'closed-gate executive cannot delete an existing meeting minute by RPC'
 );
 select throws_ok(
-  $$select public.save_ledger_entry(
-    '96000000-0000-4000-8000-000000000202',
-    false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    'income', '헌금', '변경 시도', 20000, null
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000202',current_setting('test.closed_exec_scope')::uuid,null,
+    'finance',1,current_setting('test.closed_exec_date')::date,'변경 시도','','published',
+    'income','헌금',20000,'KRW',gen_random_uuid(),auth.uid()
   )$$,
   '42501',
   'current_required_consents_required',
   'closed-gate executive cannot update an existing ledger entry by RPC'
 );
 select throws_ok(
-  $$select public.delete_ledger_entry(
-    '96000000-0000-4000-8000-000000000202'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000202',1,gen_random_uuid(),'동의 경계 취소 검증',auth.uid()
   )$$,
   '42501',
   'current_required_consents_required',
@@ -5115,12 +5148,12 @@ select throws_ok(
 reset role;
 select ok(
   exists (
-    select 1 from public.meeting_minutes
-    where id = '96000000-0000-4000-8000-000000000201'
+    select 1 from private.scoped_records
+    where id = '96000000-0000-4000-8000-000000000201' and revision=1 and title='동의 경계 회의록' and deleted_at is null
   )
   and exists (
-    select 1 from public.ledger_entries
-    where id = '96000000-0000-4000-8000-000000000202'
+    select 1 from private.scoped_records
+    where id = '96000000-0000-4000-8000-000000000202' and revision=1 and amount=10000 and deleted_at is null
   ),
   'closed-gate executive RPC attempts leave both protected records unchanged'
 );
@@ -5161,6 +5194,14 @@ values (
   'd1100000-0000-4000-8000-000000000001',
   '교회 사역자'
 );
+insert into private.scoped_records(id,kind,scope_id,service_year,record_date,title,body,status,author_id)
+select m.id,'minutes',s.id,m.meeting_year,m.meeting_date,m.title,m.body,m.status,m.author_id
+from public.meeting_minutes m join public.governance_scopes s on s.organization_id=m.organization_id
+where m.id='96000000-0000-4000-8000-000000000221';
+insert into private.scoped_records(id,kind,scope_id,service_year,record_date,title,body,status,entry_type,category,amount,author_id)
+select l.id,'finance',s.id,l.fiscal_year,l.entry_date,l.description,coalesce(l.memo,''),'published',l.entry_type,l.category,l.amount,l.author_id
+from public.ledger_entries l join public.governance_scopes s on s.organization_id=l.organization_id
+where l.id='96000000-0000-4000-8000-000000000222';
 insert into private.executive_operation_tombstones (
   entity_type, entity_id, organization_id, deleted_by
 )
@@ -5183,116 +5224,104 @@ insert into public.user_consents (
 values (
   'e1100000-0000-4000-8000-000000000001',
   'privacy_policy',
-  '2026-10-14',
+  '2026-11-23',
   true,
   'app'
 );
 
 select set_config('request.jwt.claim.sub', 'e1100000-0000-4000-8000-000000000001', true);
-select set_config('request.jwt.claims', '{"sub":"e1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims',pg_temp.release_google_claims('e1100000-0000-4000-8000-000000000001'),true);
 set local role authenticated;
 select throws_ok(
-  $$select public.save_meeting_minute(
-    '96000000-0000-4000-8000-000000000221', false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    'foreign live probe', 'foreign live probe', 'draft'
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000221',current_setting('test.closed_exec_scope')::uuid,null,
+    'minutes',1,current_setting('test.closed_exec_date')::date,'foreign live probe','foreign live probe','draft',
+    null,null,null,'KRW',gen_random_uuid(),auth.uid()
   )$$,
-  'P0002',
-  'meeting_minute_not_found_or_forbidden',
+  '40001',
+  'record_revision_conflict',
   'meeting save hides a foreign live operation ID'
 );
 select throws_ok(
-  $$select public.save_meeting_minute(
-    '96000000-0000-4000-8000-000000000223', false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    'foreign tombstone probe', 'foreign tombstone probe', 'draft'
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000223',current_setting('test.closed_exec_scope')::uuid,null,
+    'minutes',1,current_setting('test.closed_exec_date')::date,'foreign tombstone probe','foreign tombstone probe','draft',
+    null,null,null,'KRW',gen_random_uuid(),auth.uid()
   )$$,
-  'P0002',
-  'meeting_minute_not_found_or_forbidden',
+  '40001',
+  'record_revision_conflict',
   'meeting save gives the same response for a foreign tombstone'
 );
 select throws_ok(
-  $$select public.save_meeting_minute(
-    '96000000-0000-4000-8000-000000000225', false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    'missing probe', 'missing probe', 'draft'
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000225',current_setting('test.closed_exec_scope')::uuid,null,
+    'minutes',1,current_setting('test.closed_exec_date')::date,'missing probe','missing probe','draft',
+    null,null,null,'KRW',gen_random_uuid(),auth.uid()
   )$$,
-  'P0002',
-  'meeting_minute_not_found_or_forbidden',
+  '40001',
+  'record_revision_conflict',
   'meeting save gives the same response for an unknown operation ID'
 );
 select throws_ok(
-  $$select public.save_ledger_entry(
-    '96000000-0000-4000-8000-000000000222', false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    'income', 'foreign live probe', 'foreign live probe', 1000, null
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000222',current_setting('test.closed_exec_scope')::uuid,null,
+    'finance',1,current_setting('test.closed_exec_date')::date,'foreign live probe','','published',
+    'income','foreign live probe',1000,'KRW',gen_random_uuid(),auth.uid()
   )$$,
-  'P0002',
-  'ledger_entry_not_found_or_forbidden',
+  '40001',
+  'record_revision_conflict',
   'ledger save hides a foreign live operation ID'
 );
 select throws_ok(
-  $$select public.save_ledger_entry(
-    '96000000-0000-4000-8000-000000000224', false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    'income', 'foreign tombstone probe', 'foreign tombstone probe', 1000, null
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000224',current_setting('test.closed_exec_scope')::uuid,null,
+    'finance',1,current_setting('test.closed_exec_date')::date,'foreign tombstone probe','','published',
+    'income','foreign tombstone probe',1000,'KRW',gen_random_uuid(),auth.uid()
   )$$,
-  'P0002',
-  'ledger_entry_not_found_or_forbidden',
+  '40001',
+  'record_revision_conflict',
   'ledger save gives the same response for a foreign tombstone'
 );
 select throws_ok(
-  $$select public.save_ledger_entry(
-    '96000000-0000-4000-8000-000000000226', false,
-    current_setting('test.closed_exec_org')::uuid,
-    current_setting('test.closed_exec_year')::integer,
-    current_setting('test.closed_exec_date')::date,
-    'income', 'missing probe', 'missing probe', 1000, null
+  $$select public.save_scoped_record(
+    '96000000-0000-4000-8000-000000000226',current_setting('test.closed_exec_scope')::uuid,null,
+    'finance',1,current_setting('test.closed_exec_date')::date,'missing probe','','published',
+    'income','missing probe',1000,'KRW',gen_random_uuid(),auth.uid()
   )$$,
-  'P0002',
-  'ledger_entry_not_found_or_forbidden',
+  '40001',
+  'record_revision_conflict',
   'ledger save gives the same response for an unknown operation ID'
 );
 select throws_ok(
-  $$select public.delete_meeting_minute(
-    '96000000-0000-4000-8000-000000000221'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000221',1,gen_random_uuid(),'foreign live probe',auth.uid()
   )$$,
-  'P0002',
-  'meeting_minute_not_found_or_forbidden',
+  '42501',
+  'record_write_forbidden',
   'meeting delete hides a foreign live record'
 );
 select throws_ok(
-  $$select public.delete_meeting_minute(
-    '96000000-0000-4000-8000-000000000225'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000225',1,gen_random_uuid(),'missing probe',auth.uid()
   )$$,
-  'P0002',
-  'meeting_minute_not_found_or_forbidden',
+  '42501',
+  'record_write_forbidden',
   'meeting delete gives the same response for an unknown record'
 );
 select throws_ok(
-  $$select public.delete_ledger_entry(
-    '96000000-0000-4000-8000-000000000222'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000222',1,gen_random_uuid(),'foreign live probe',auth.uid()
   )$$,
-  'P0002',
-  'ledger_entry_not_found_or_forbidden',
+  '42501',
+  'record_write_forbidden',
   'ledger delete hides a foreign live record'
 );
 select throws_ok(
-  $$select public.delete_ledger_entry(
-    '96000000-0000-4000-8000-000000000226'
+  $$select public.delete_scoped_record(
+    '96000000-0000-4000-8000-000000000226',1,gen_random_uuid(),'missing probe',auth.uid()
   )$$,
-  'P0002',
-  'ledger_entry_not_found_or_forbidden',
+  '42501',
+  'record_write_forbidden',
   'ledger delete gives the same response for an unknown record'
 );
 reset role;
@@ -5803,7 +5832,7 @@ insert into public.user_consents (
 values (
   'd1100000-0000-4000-8000-000000000001',
   'privacy_policy',
-  '2026-10-14',
+  '2026-11-23',
   false,
   'app',
   pg_catalog.clock_timestamp()
@@ -5812,6 +5841,9 @@ values (
 -- Oracle fixtures deliberately vary existence, scope, requested/assigned
 -- role, review state, and target consent. An unrelated ordinary member must
 -- receive one authority error before any of those attributes are exposed.
+-- The privileged setup below must not inherit the previous API caller's JWT.
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claims', '{}', true);
 insert into public.membership_applications (
   id, user_id, organization_id, requested_role, status, applicant_note
 )
@@ -6202,7 +6234,7 @@ select is(
 );
 
 select set_config('request.jwt.claim.sub', 'a1100000-0000-4000-8000-000000000001', true);
-select set_config('request.jwt.claims', '{"sub":"a1100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.release_google_claims('a1100000-0000-4000-8000-000000000001'), true);
 set local role authenticated;
 select is(
   public.review_membership_application(
@@ -6211,7 +6243,7 @@ select is(
     'authorized leadership approval'
   ) ->> 'status',
   'approved'::text,
-  'authorized AAL2 platform admin can still approve a leadership application'
+  'platform admin with fresh Google proof can still approve a leadership application'
 );
 select throws_ok(
   $$select public.review_membership_application(

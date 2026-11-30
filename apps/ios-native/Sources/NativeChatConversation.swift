@@ -40,6 +40,13 @@ import SwiftUI
     var active: Bool { foreground && !identity.isEmpty && session.map { collaborationIdentity($0) == identity } == true }
     private var gateIdentity: String { active ? "\(identity):\(viewGeneration)" : "" }
 
+    static func channelReadAdvance(latestMessage: [String: Any], channel: [String: Any]) -> Int64? {
+        guard let sequence = latestMessage["seq"] as? Int64,
+              let lastRead = channel["lastReadSeq"] as? Int64,
+              sequence > lastRead else { return nil }
+        return sequence
+    }
+
     func bind(session: NativeSession, identity: String, organization: String, channelID: String?, conversationID: String?, rootID: String?) async {
         if self.identity == identity, self.session === session, self.channelID == channelID, self.conversationID == conversationID, self.rootID == rootID {
             await resume(); return
@@ -83,6 +90,7 @@ import SwiftUI
         }
         do {
             var rows: [[String: Any]]
+            var channelReadSequence: Int64?
             let before = older ? (messages.first?[channelID == nil ? "created_at" : "seq"]) : nil
             if let channelID {
                 var body: [String: Any] = ["p_channel_id":channelID]
@@ -103,7 +111,12 @@ import SwiftUI
                 }
                 rows = valueRows
                 if rootID == nil {
-                    guard let channels = snapshot["channels"] as? [[String: Any]], let members = snapshot["members"] as? [[String: Any]], channels.contains(where: { nativeText($0,"id").lowercased() == channelID.lowercased() && nativeText($0,"status") == "active" }) else { throw NativeAPIError.security("채널 참여 권한이 없습니다.") }
+                    guard let channels = snapshot["channels"] as? [[String: Any]],
+                          let members = snapshot["members"] as? [[String: Any]],
+                          let selected = channels.first(where: { nativeText($0,"id").lowercased() == channelID.lowercased() && nativeText($0,"status") == "active" }) else { throw NativeAPIError.security("채널 참여 권한이 없습니다.") }
+                    if !older, let latest = rows.last {
+                        channelReadSequence = Self.channelReadAdvance(latestMessage: latest, channel: selected)
+                    }
                     self.channels = channels; self.members = members
                 }
                 hasOlder = rows.count == (rootID == nil ? 50 : 100)
@@ -127,9 +140,14 @@ import SwiftUI
             if jump { scrollRequest = UUID() }
             if !older, let latest = rows.last {
                 if let channelID {
-                    var payload: [String: Any] = ["expectedActorId":actorID, "seq":latest["seq"] ?? 0]
-                    if let rootID { payload["messageId"] = rootID }
-                    _ = try await session.api.rpc(rootID == nil ? "channel_command" : "channel_rich_command", body: ["p_action":rootID == nil ? "read" : "read_thread", "p_channel_id":channelID, "p_payload":payload])
+                    if let rootID {
+                        let payload: [String: Any] = ["expectedActorId":actorID, "seq":latest["seq"] ?? 0, "messageId":rootID]
+                        _ = try await session.api.rpc("channel_rich_command", body: ["p_action":"read_thread", "p_channel_id":channelID, "p_payload":payload])
+                    } else if let channelReadSequence {
+                        // Even a no-op read write emits a channel invalidation.
+                        let payload: [String: Any] = ["expectedActorId":actorID, "seq":channelReadSequence]
+                        _ = try await session.api.rpc("channel_command", body: ["p_action":"read", "p_channel_id":channelID, "p_payload":payload])
+                    }
                 } else if let conversationID { _ = try await session.api.rpc("mark_conversation_read", body: ["p_conversation_id":conversationID, "p_message_id":nativeText(latest,"id")]) }
             }
         } catch {
@@ -257,11 +275,12 @@ private struct NativeRichConversationView: View {
                     ForEach(model.messages.indices, id:\.self) { index in messageRow(model.messages[index]) }
                 }
             }
-        }.safeAreaInset(edge:.bottom) { composer }
+        }.safeAreaInset(edge:.bottom, spacing: 0) { composer }
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar(.hidden, for: .tabBar)
             .navigationTitle(rootID == nil ? title : "답글").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if channel != nil && rootID == nil {
-                    NavigationLink { NativeMeetingsView(channelID:channel.map { nativeText($0,"id") }) } label: { Label("회의",systemImage:"video") }
                     Button { managing = true } label: { Label("채널 관리",systemImage:"person.2") }.disabled(model.loading || model.currentChannel.isEmpty || !model.active)
                 }
             }

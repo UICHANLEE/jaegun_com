@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { normalizeSupabasePublicKey, normalizeSupabaseUrl } from "./supabaseConfig";
 import {
   canPersistSensitiveClientState,
   isNativeAppRuntime,
   isSecureAuthStorageAdapter,
-  normalizeSupabasePublicKey,
-  normalizeSupabaseUrl,
   sanitizeUntrustedBrowserAuthUrl,
 } from "./supabase";
 

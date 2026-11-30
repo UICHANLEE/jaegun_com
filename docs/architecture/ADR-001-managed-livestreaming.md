@@ -1,7 +1,7 @@
 # ADR-001: 라이브 영상은 관리형 스트리밍을 사용한다
 
-- 상태: 제안, 네이티브 앱 라이브 기능 착수 전 승인 필요
-- 결정: Supabase Storage 또는 Realtime으로 영상을 직접 송출하지 않고, 관리형 라이브 스트리밍 공급자를 사용한다. Supabase는 방송 일정·권한·채팅·감사 메타데이터를 담당한다.
+- 상태: 공개 YouTube 연동 및 별도 JWT Jitsi 코드 구현. 아래 관리형 비공개 스트리밍 제안은 여전히 출시 승인 전이며 구현된 것으로 간주하지 않는다.
+- 결정: Supabase Storage 또는 Realtime으로 영상을 직접 송출하지 않는다. 현재 공개 YouTube 플레이어와 교회별 주보·아멘 채널을 제공하고, 비공개 회의는 인증된 전용 Jitsi만 허용한다.
 
 ## 배경과 주요 문제
 
@@ -60,3 +60,14 @@ Supabase Realtime은 상태·채팅용이며 오디오/영상 바이트 전송�
 - 월 비용 상한, 50/80/100% 경보, 공급자 장애 대응 승인
 
 이 기준을 충족하지 않으면 라이브 버튼을 출시하지 않고 검증된 외부 방송 링크를 권한 있는 공지로 제공한다.
+
+## 2026-10-15 구현 경계와 외부 출시 게이트
+
+- 웹 `MeetingLivePages.tsx` / iOS `NativeMeetingViews.swift`, `NativeLiveViews.swift`, `20261015080000_meetings_livestream.sql`이 실제 SDK/플레이어 경로를 구현한다. 회의 참석 범위는 정확한 채널 회원 또는 정확한 조직 임원 범위이며, 채널 권한이 임원 회의록 권한을 부여하지 않는다. 공동 회의록은 별도 revision 기반 scope RPC를 사용한다.
+- Jitsi 공식 [React SDK](https://jitsi.github.io/handbook/docs/dev-guide/dev-guide-react-sdk/)의 `@jitsi/react-sdk`와 [iOS SDK](https://jitsi.github.io/handbook/docs/dev-guide/dev-guide-ios-sdk/)의 CocoaPods `JitsiMeetSDK` 13.2.0을 사용한다. [공식 podspec](https://trunk.cocoapods.org/api/v1/pods/JitsiMeetSDK/specs/13.2.0)은 iOS 15.1+, Apache 2, JitsiWebRTC와 Hermes 의존성을 명시한다. SwiftUI 래퍼는 `JitsiMeetView`를 호스팅하며 브라우저 페이지를 회의 SDK로 대신하지 않는다.
+- 공용 `meet.jit.si`는 비공개 회의 인증 서버가 아니다. [공식 토큰 설정 문서](https://jitsi.github.io/handbook/docs/devops-guide/token-authentication/)의 anonymous guest 예시를 그대로 사용하면 요구사항을 충족하지 못한다. 전용 호스트에 `allow_empty_token=false`, 익명 VirtualHost 없음, 정확한 room JWT 검증, 녹화/외부송출/전화/분할방 비활성화가 필수이다.
+- `supabase/jitsi/mod_jaegun_membership.lua`를 conference MUC의 token_verification 다음에 설치해야 한다. 이 모듈은 입장 때와 이후 15초마다 서버의 현재 동의·회원 상태·대기실 승인·회수·종료·만료와 **현재 moderator 권한**을 확인한다. `service_meeting_host_check`는 `{allowed, moderator}`를 반환하며 입장 및 주기 검사 모두 JWT의 오래된 moderator 값을 무시한다. 채널 관리자가 일반 회원으로 강등되면 참석이 계속 허용되더라도 MUC affiliation을 owner에서 member로, role을 moderator에서 participant로 명시적으로 낮춘다. 실패/타임아웃 시에는 입장을 거부하거나 퇴장시킨다. 내부 focus 계정 외 admin 예외는 허용하지 않으며 Jicofo auto-owner는 비활성화해야 한다. 회의 수명은 4시간, 입장 JWT 수명은 최대 60초이다.
+- Edge `meeting-access`는 `verify_jwt=false`로 게이트웨이만 우회하고 사용자 요청을 Auth `getUser()`와 actor-bound RPC로 검증한다. 호스트 콜백은 별도 32자 이상 공유 비밀로만 허용한다. 필수 비밀: `JITSI_PRIVATE_HOST`, `JITSI_APP_ID`, `JITSI_APP_SECRET`, `JITSI_HOST_CHECK_SECRET`; 호스트 모듈은 `jaegun_check_url`과 `jaegun_check_secret` 설정이 필요하다. 용량/SLA·호스트 운영권·보존·국외이전/공급자 약관과 모듈 설치를 승인하고, **호출 중 관리자 강등 시 15초 주기 검사 후 실제 moderator 조작이 거부되는 staging 증거**를 확보한 후에만 `JITSI_HOST_POLICY_APPROVED=strict-membership-v2`를 설정한다. 오래된 v1 승인은 수락하지 않는다. 이 외부 호스트/정책 증거가 없는 배포에서는 회의 입장이 명시적 unavailable이며 공개방으로 fallback하지 않는다.
+- YouTube는 HTTPS `youtube.com`/`www.youtube.com`/`youtu.be`의 허용 경로를 서버에서 파싱하여 11자 video ID만 보관한다. 앱의 live/paused/stopped 상태는 방송 담당자가 명시적으로 선언한 노출 상태이며 YouTube provider의 실제 송출 상태 자동 판정이 아니다. 8시간 만료 후 배너·재생·신규 아멘을 중단한다. 정확한 교회 현 회장·총무만 최근 서버 Google 재인증 후 방송 상태/주보를 변경하고 메시지를 숨길 수 있다.
+- 공개/일부공개 YouTube는 비공개 영상 entitlement가 아니다. 첫 재생 전 Google 외부 전송 안내와 사용자 클릭이 필요하다. 웹은 youtube-nocookie iframe, iOS는 비영구 데이터 저장소의 WKWebView iframe을 사용하며 원본 미디어 URL 추출/AVPlayer 우회는 하지 않는다. [공식 IFrame 플레이어 문서](https://developers.google.com/youtube/iframe_api_reference)의 지원 방식이다. 플레이어 기본 일시정지, 앱 재생 중지, 담당자 앱 노출 일시정지/중단을 제공하되 YouTube 원본 송출 중단은 YouTube Studio에서 수행해야 한다.
+- `supabase/tests/meetings_livestream.sql`은 RPC 권한, RLS, URL host 공격, 채널 경계, 대기실, 권한 회수/회의 종료, 아멘 멱등성, 중지 상태와 동의 회수를 회귀 검증한다. 호스트 SDK/장치권한·서버 퇴장·공급자 정책에 대한 실제 staging 검증은 별도 필수이며 이 문서는 이를 실행했다고 주장하지 않는다.

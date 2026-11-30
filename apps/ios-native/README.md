@@ -17,3 +17,18 @@
 공개 Supabase 키는 로컬 NativePublicConfig.xcconfig에만 설정합니다. 관리자 비밀 키를 넣지 않습니다. xcodegen으로 project.yml에서 프로젝트를 생성하고 JaegunNative 스킴을 빌드합니다. 실제 배포 계정·서명·TestFlight·심사 계정·개인정보 공개·UGC 운영·계정 삭제 운영·소셜 로그인 심사 요구사항은 별도 검증이 필요합니다.
 
 동의 이전에는 개인정보 동의 RPC와 공개 문서만 조회합니다. 관리 역할은 get_my_context의 서버 결과로만 결정하며 가입 메타데이터나 UI를 권한 근거로 사용하지 않습니다.
+
+## 시뮬레이터 XCTest
+
+네이티브 경로의 변경은 [iOS CI](../../.github/workflows/ios-native.yml)에서 기존 `JaegunNativeTests`를 실행합니다. 로컬에는 Xcode와 iOS 18 이상 iPhone 시뮬레이터, XcodeGen, CocoaPods가 필요합니다. 새 시뮬레이터를 사용하고 `id`를 `xcrun simctl list devices available`에서 확인한 값으로 바꿉니다.
+
+```sh
+cd apps/ios-native
+xcodegen generate  # project.yml의 생성 후 명령이 pod install을 실행
+xcodebuild test -workspace JaegunNative.xcworkspace -scheme JaegunNative \
+  -configuration Debug -destination 'platform=iOS Simulator,id=<simulator-UDID>' \
+  -derivedDataPath .build-simulator \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=YES SUPABASE_PUBLIC_KEY=
+```
+
+HTTP 관련 테스트는 `URLProtocol`로 응답을 주입하므로 운영 키나 계정이 필요하지 않습니다. 시뮬레이터 결과는 실기기, 운영 RPC/RLS, 배포 서명 또는 TestFlight 검증을 대체하지 않습니다.

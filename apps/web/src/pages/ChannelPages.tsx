@@ -7,7 +7,7 @@ import { ErrorBanner, PageIntro, formatRelativeKorean } from "../components/ui";
 import { BlockUserControl, ReportActionLink } from "../components/SafetyControls";
 import { ProtectedImage } from "../components/ProtectedImage";
 import { ProtectedVideo } from "../components/ProtectedVideo";
-import { uploadCommunityFile } from "../data/mediaUpload";
+import { MAX_VIDEO_UPLOAD_MIB, uploadCommunityFile } from "../data/mediaUpload";
 import { channelRichCommand, refreshChannelMediaUrl } from "../data/channels";
 import "./channel-pages.css";
 
@@ -450,7 +450,7 @@ function ChannelWorkspace({ actorId, organizationId, channelId }: { actorId: str
         {files.length ? <ul className="channel-file-list">{files.map((file,index)=><li key={`${file.name}:${file.lastModified}`}>{file.name} · {(file.size/1024/1024).toFixed(1)}MB <button type="button" onClick={()=>setFiles((current)=>current.filter((_,i)=>i!==index))}>제거</button></li>)}</ul> : null}
         </fieldset>
         {pending&&files.length ? <progress max={1} value={uploadProgress} aria-label="첨부 업로드 진행률" /> : null}
-        <p>사진은 15MB, 영상은 500MB까지 최대 4개입니다.</p>
+        <p>사진은 15MB, 영상은 {MAX_VIDEO_UPLOAD_MIB}MB까지 최대 4개입니다.</p>
         <button className="button button--primary" disabled={pending || (!body.trim()&&!files.length&&!sendUncertain)}>{pending ? "처리 중…" : sendUncertain ? "전송 확인·다시 시도" : "보내기"}</button><Link to="/app/blocked-users">차단한 사용자 관리</Link></form> : null}
     </> : null}
   </div>;

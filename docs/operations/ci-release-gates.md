@@ -29,11 +29,25 @@ Docker가 최소 4 CPU, 8GB 메모리와 충분한 디스크를 사용할 수 �
 1. `main` 직접 푸시는 금지하고 PR을 사용한다.
 2. 네 게이트를 모두 필수 상태 검사로 지정하고 force-push를 막는다.
 3. Preview는 운영 DB가 아닌 별도 staging Supabase의 공개 URL과 anon key만 사용한다.
-4. 스키마 변경은 staging에 적용하고 pgTAP·권한 공격 테스트를 통과한 뒤 검증된 Preview artifact를 Production으로 승격한다.
-5. Vercel 정적 빌드 환경에는 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`만 둔다. service-role, JWT secret, DB URL·비밀번호는 제거한다.
+4. 스키마 변경은 staging에 적용하고 pgTAP·권한 검증을 거친다. Vite는 URL·공개 키·CSP를 빌드에 넣으므로 staging Preview 산출물을 운영으로 승격하지 않는다. 검증한 같은 커밋을 Production 환경의 별도 산출물로 빌드하고 검증한 뒤 승격한다.
+5. Vercel의 Preview와 Production에 각각 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 설정하고 System Environment Variables의 `VERCEL_ENV`를 빌드에 노출한다. 누락·비공개 키·잘못된 환경의 운영 호스트는 빌드를 중단한다. 서버 비밀값은 Vite에 넣지 않는다.
 6. 배포 후 1시간 오류 로그, 로그인·가입·게시·채팅·승인 smoke test와 관측성 경보를 확인한다.
 
+Vite는 해당 산출물의 CSP에 지정된 Supabase HTTP·WebSocket origin만 넣는다. 임베딩 차단(`frame-ancestors 'none'`)은 Vercel HTTP 응답 헤더에서 유지한다. 웹 CI는 공개 키 형식의 합성 입력과 loopback URL로 번들만 검사하며 실제 DB 연결을 증명하지 않는다. SwiftUI는 [별도 시뮬레이터 XCTest](../../apps/ios-native/README.md#시뮬레이터-xctest)를 사용한다.
+
 보안 스캐너의 `secret-scan: allow` 및 `migration-lint: allow-destructive` 표식은 거짓 양성 억제가 아니라 검토 기록이다. PR 설명에 대상, 이유, 복구 방법과 승인자를 남겨야 한다.
+
+## 웹·SwiftUI v1.0 동시 공개
+
+준비와 공개를 분리한다. 별도 원격 staging이 없으면 합성 데이터만 넣은 격리 로컬 Supabase에서 먼저 검증한다. Production 공개 설정으로 만든 웹 산출물은 `--prod --skip-domain`으로 준비하되, App Review 승인 전에는 운영 도메인으로 승격하지 않는다. iOS는 같은 출시 후보에서 Archive·TestFlight 실기기 검증을 마치고 App Store Connect의 수동 출시를 선택한다.
+
+공개 전 웹 배포 ID, 최종 iOS 빌드 번호, 승인된 서버 변경과 직전 웹 배포 ID를 기록한다. 공동체 영상 25MiB 변경은 `20261123000100_community_video_upload_limit.sql`만 대상으로 별도 확인하며 기존 파일은 보존한다. 제출 승인 및 서버 호환성 확인 후 같은 날 웹 승격과 iOS 수동 출시를 진행한다. App Store 전파 시간은 직접 제어할 수 없다.
+
+Apple 로그인과 공개 정책 URL은 **심사 중에도 동작해야 한다.** 승인 전 웹 기능 공개를 보류하더라도, 구·신 필수 문서를 함께 지원하는 웹과 공개 법적 URL은 별도로 검증·승인하여 Apple 로그인 활성화와 재동의 전환보다 먼저 반영한다. 웹 기능 후보 전체를 자동으로 승격하지 않는다. 두 배포를 분리하지 못했으면 도메인 승격이나 필수 동의 전환 전에 운영 책임자가 일정을 승인해야 한다.
+
+현재 후보의 로컬 점검: 웹 72개 파일·549개 테스트 통과 및 Production 공개 설정 빌드 확인. 격리 Supabase에서 전체 마이그레이션·seed와 34개 파일·1,699개 pgTAP 테스트를 통과했다. 재생 오류를 수정한 과거 회계 마이그레이션은 트랜잭션 경계만 추가되었으며 운영에 재적용하지 않는다.
+
+2026-11-23: 웹 후보 `dpl_9vs1XFsEtLdmmVHCSmmxc6unZTd6`는 Production / Ready이며 운영 도메인은 `dpl_7PnWXL5gHzrXSr7tnnrLxbLupp1T`에 유지했다. 운영 RPC 90개 존재 확인 후 iOS `1.0(9)`를 서명해 App Store Connect에 업로드했다. Apple은 처리 중을 보고했다. 운영 SQL 적용, TestFlight 배정, 심사 제출 및 두 클라이언트 공개는 하지 않았다.
 
 ## 2026-10-13 UI 릴리스 의존성 보안 업데이트
 

@@ -37,8 +37,9 @@ final class NativeSecurityTests: XCTestCase {
         XCTAssertNotNil(draft.validation)
     }
     func testCommunityNavigationMatchesWebDestinations() {
-        XCTAssertEqual(NativeCommunityNavigation.items.map { $0.1 }, ["홈", "게시판", "채팅", "교회", "AI", "내 정보"])
-        XCTAssertEqual(Set(NativeCommunityNavigation.items.map { $0.0 }).count, 6)
+        XCTAssertTrue(NativeReleaseScope.coreV1)
+        XCTAssertEqual(NativeCommunityNavigation.items.map { $0.1 }, ["홈", "모임", "게시판", "채팅", "내 정보"])
+        XCTAssertEqual(Set(NativeCommunityNavigation.items.map { $0.0 }).count, 5)
     }
     func testConsentDisplayOrderMatchesWeb() {
         let keys = ["community_guidelines", "terms_of_service", "sensitive_information", "privacy_policy", "overseas_transfer"]
@@ -55,9 +56,30 @@ final class NativeSecurityTests: XCTestCase {
             XCTAssertEqual(NativeRootRoute.resolve(loading: busy, signedIn: true, consentRequired: true, administrator: true, activeMember: true), .consent)
         }
     }
+    func testUnavailableAccountCheckDoesNotMisrouteToConsentOrCommunity() {
+        for needsConsent in [true, false] {
+            XCTAssertEqual(NativeRootRoute.resolve(loading: false, signedIn: true, consentRequired: needsConsent,
+                                                  administrator: true, activeMember: true, entryCheckFailed: true), .entryRetry)
+        }
+        XCTAssertEqual(NativeRootRoute.resolve(loading: true, signedIn: true, consentRequired: true,
+                                              administrator: false, activeMember: false, resolvingEntry: true, entryCheckFailed: true), .entry)
+    }
     func testAdministratorCannotSkipRequiredConsent() {
         XCTAssertEqual(NativeRootRoute.resolve(loading: false, signedIn: true, consentRequired: true, administrator: true, activeMember: false), .consent)
         XCTAssertEqual(NativeRootRoute.resolve(loading: false, signedIn: true, consentRequired: false, administrator: true, activeMember: false), .community)
+    }
+    func testAdministratorWithoutAnActiveChurchHasNoBulletinScope() {
+        let administrator = ["is_platform_admin": true]
+        XCTAssertEqual(NativeMemberHomeScope(signedIn: true, consentRequired: false, context: administrator), .noChurch)
+        XCTAssertEqual(NativeMemberHomeScope(signedIn: true, consentRequired: true, context: administrator), .unavailable)
+        XCTAssertEqual(NativeMemberHomeScope(signedIn: false, consentRequired: false, context: administrator), .unavailable)
+        XCTAssertEqual(NativeMemberHomeScope(signedIn: true, consentRequired: false, context: [:]), .unavailable)
+
+        let churchID = "10000000-0000-0000-0000-000000000001"
+        let pending: [String: Any] = ["is_platform_admin": true, "membership": ["status": "pending", "organization_id": churchID]]
+        let active: [String: Any] = ["is_platform_admin": true, "membership": ["status": "active", "organization_id": churchID]]
+        XCTAssertEqual(NativeMemberHomeScope(signedIn: true, consentRequired: false, context: pending), .noChurch)
+        XCTAssertEqual(NativeMemberHomeScope(signedIn: true, consentRequired: false, context: active), .church(churchID))
     }
     func testVerifiedExistingAccountSkipsSignupConsent() {
         XCTAssertEqual(NativeRootRoute.resolve(loading: false, signedIn: true, consentRequired: false, administrator: false, activeMember: true), .community)
@@ -106,6 +128,23 @@ final class NativeSecurityTests: XCTestCase {
     func testMalformedEffectiveDateFails() { reject(field: "effective_at", value: "not-a-date") }
     func testRetiredDocumentFails() { reject(field: "retired_at", value: "2026-10-13T12:00:00Z") }
     func testBundledDuplicatesFail() { var docs = local; docs[1] = docs[0]; XCTAssertThrowsError(try NativeConsentContract.validate(remote: remote, bundled: docs, now: now)) }
+    func testAppleRolloutAcceptsBothCompleteConsentVersionsButRejectsMixing() throws {
+        let version = NativeConsentContract.appleVersion
+        let revisedBundle = local.map { document in
+            var copy = document; copy["version"] = version; return copy
+        }
+        let revised = remote.map { document in
+            var copy = document
+            copy["version"] = version
+            copy["document_url"] = (document["document_url"] as! String).replacingOccurrences(of: "2026-10-14", with: version)
+            return copy
+        }
+        let bundle = local + revisedBundle
+        XCTAssertEqual(try NativeConsentContract.validate(remote: remote, bundled: bundle, now: now).count, 5)
+        XCTAssertEqual(try NativeConsentContract.validate(remote: revised, bundled: bundle, now: now).count, 5)
+        var mixed = revised; mixed[2] = remote[2]
+        XCTAssertThrowsError(try NativeConsentContract.validate(remote: mixed, bundled: bundle, now: now))
+    }
     private func reject(field: String, value: Any) { var rows = remote; rows[0][field] = value; XCTAssertThrowsError(try NativeConsentContract.validate(remote: rows, bundled: local, now: now)) }
 
     func testOAuthExactCallbackPasses() throws {

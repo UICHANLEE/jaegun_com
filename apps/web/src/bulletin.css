@@ -1,0 +1,90 @@
+/* Web bulletin art direction; the shared native and semantic tokens stay intact. */
+:root {
+  --bulletin-display: "Noto Serif KR Variable", "AppleMyungjo", Batang, serif;
+  --bulletin-paper: #f8f5ed;
+  --bulletin-ink: #143727;
+  --bulletin-rule: #a0aa9c;
+}
+:root[data-theme="dark"] {
+  --bulletin-paper: #151f19;
+  --bulletin-ink: #e3eee4;
+  --bulletin-rule: #718575;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bulletin-paper: #151f19;
+    --bulletin-ink: #e3eee4;
+    --bulletin-rule: #718575;
+  }
+}
+
+:root .app-shell--community :is(.app-main, .mobile-global-header, .community-bottom-nav, .desktop-sidebar),
+:root .auth-page--community-entry,
+:root .auth-page--community-entry .auth-panel {
+  background: var(--bulletin-paper);
+}
+:root .app-shell--community :is(.mobile-global-header, .desktop-sidebar),
+:root .app-shell--community .community-bottom-nav { border-color: var(--bulletin-rule); }
+:root .app-shell--community .brand__name,
+:root .auth-page--community-entry .brand__name {
+  color: var(--bulletin-ink);
+  font-family: var(--bulletin-display);
+}
+:root :is(.app-shell--community .page-intro h1, .auth-page--community-entry .auth-panel__inner h1) {
+  color: var(--bulletin-ink);
+  font-family: var(--bulletin-display);
+  letter-spacing: -.045em;
+}
+:root .app-shell--community .page-intro {
+  padding-bottom: 13px;
+  border-bottom: 4px double var(--bulletin-ink);
+}
+:root .app-shell--community .community-account-settings {
+  border-radius: 0;
+  border-width: 1px 0 0;
+  padding-inline: 0;
+  background: transparent;
+}
+:root .app-shell--community .feed-page .post-card {
+  border-radius: 0;
+  border-width: 1px 0 0;
+  border-color: var(--bulletin-rule);
+  background: transparent;
+  box-shadow: none;
+}
+:root .app-shell--community .feed-page .post-card__content h2 {
+  color: var(--bulletin-ink);
+  font-family: var(--bulletin-display);
+}
+:root :is(.app-shell--community, .auth-page--community-entry) .button--primary {
+  background: #1f513b;
+}
+:root :is(.app-shell--community, .auth-page--community-entry) .button--primary:hover:not(:disabled) {
+  background: #173e2d;
+}
+:root .auth-page--community-entry .auth-panel__lead {
+  padding-bottom: 15px;
+  border-bottom: 4px double var(--bulletin-ink);
+}
+:root .app-shell--community .community-bottom-nav a {
+  position: relative;
+  border-radius: 0;
+  color: var(--bulletin-ink);
+}
+:root .app-shell--community .community-bottom-nav a[aria-current="page"] {
+  background: transparent;
+  color: var(--community-orange-ink);
+}
+:root .app-shell--community .community-bottom-nav a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 16% 0;
+  height: 3px;
+  background: var(--community-orange);
+}
+:root .app-shell--community .community-bottom-nav a[aria-current="page"] svg { color: var(--bulletin-ink); }
+:root .app-shell--community .desktop-nav a { border-radius: 0; }
+:root .app-shell--community .desktop-nav a[aria-current="page"] {
+  color: var(--bulletin-ink);
+  box-shadow: inset 3px 0 var(--community-orange);
+}

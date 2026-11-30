@@ -89,8 +89,28 @@ select set_config('test.presbytery_scope', (
     and display_name = (select presbytery from public.organizations where slug = 'jaegun-bupyeong')
 ), true);
 
+-- A single fresh Auth-owned epoch binds every authorized login transition to
+-- its live Google session. JWT AMR must match the stored AMR second exactly.
+select set_config('calendar.proof_time',floor(extract(epoch from statement_timestamp()))::bigint::text,true);
+insert into auth.identities(provider_id,user_id,identity_data,provider)
+select id::text,id,jsonb_build_object('sub',id::text),'google' from auth.users where id::text like '11000000-0000-4000-8000-%';
+insert into auth.sessions(id,user_id,created_at,updated_at,aal)
+select id,id,to_timestamp(current_setting('calendar.proof_time')::bigint),to_timestamp(current_setting('calendar.proof_time')::bigint),'aal1'
+from auth.users where id::text like '11000000-0000-4000-8000-%';
+insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
+select gen_random_uuid(),id,to_timestamp(current_setting('calendar.proof_time')::bigint),to_timestamp(current_setting('calendar.proof_time')::bigint),'oauth'
+from auth.users where id::text like '11000000-0000-4000-8000-%';
+create function pg_temp.calendar_claims(p_google boolean default true) returns text language sql as $$
+ select jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'session_id',current_setting('request.jwt.claim.sub'),
+ 'role','authenticated','is_anonymous',false,'aud','authenticated',
+ 'iat',current_setting('calendar.proof_time')::bigint,'exp',current_setting('calendar.proof_time')::bigint+3600,
+ 'aal',case when p_google then 'aal1' else 'aal2' end,
+ 'amr',jsonb_build_array(jsonb_build_object('method',case when p_google then 'oauth' else 'totp' end,
+ 'timestamp',current_setting('calendar.proof_time')::bigint)))::text
+$$;
+
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 
 select lives_ok(
@@ -157,7 +177,7 @@ select is((select revision from public.events where id = '12000000-0000-4000-800
 
 reset role;
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000003","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select throws_ok(
   format(
@@ -218,7 +238,7 @@ select throws_ok(
 
 reset role;
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select lives_ok(
   format(
@@ -329,7 +349,7 @@ select ok(
 
 reset role;
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select throws_ok(
   format(
@@ -356,7 +376,7 @@ select is(
   'cancelled',
   'cancellation retry is idempotent'
 );
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(false), true);
 select throws_ok(
   $$select public.cancel_event(
     '12000000-0000-4000-8000-000000000004',
@@ -364,8 +384,8 @@ select throws_ok(
     '장소 사정으로 취소'
   )$$,
   '42501',
-  'aal2_required:event_cancel',
-  'cancellation replay revalidates AAL2 before returning a cached result'
+  'recent_google_authentication_required:event_cancel',
+  'cancellation replay revalidates recent Google proof even when the signed claim says AAL2'
 );
 reset role;
 select is((select revision from public.events where id = '12000000-0000-4000-8000-000000000004'), 2, 'cancellation increments the event revision once');
@@ -383,7 +403,7 @@ select throws_ok(
 );
 
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select lives_ok(
   format(
@@ -526,7 +546,7 @@ select is(
 );
 
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 select set_config('test.reminder_event_start', (
   select starts_at::text from public.events where id = '12000000-0000-4000-8000-000000000005'
 ), true);
@@ -568,7 +588,7 @@ set local role authenticated;
 select public.respond_to_event(current_setting('test.cancelled_reminder_occurrence')::uuid, 'yes', '13000000-0000-4000-8000-000000000015');
 reset role;
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select is(
   public.cancel_event('12000000-0000-4000-8000-000000000006', '14000000-0000-4000-8000-000000000006', '알림 취소 검증') ->> 'status',
@@ -641,7 +661,7 @@ select ok(
 -- target records the current exact consent set again.
 reset role;
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select lives_ok(
   format(
@@ -685,7 +705,7 @@ values
   (
     '11000000-0000-4000-8000-000000000005',
     'privacy_policy',
-    '2026-10-14',
+    '2026-11-23',
     false,
     'app',
     pg_catalog.clock_timestamp()
@@ -693,7 +713,7 @@ values
   (
     '11000000-0000-4000-8000-000000000006',
     'privacy_policy',
-    '2026-10-14',
+    '2026-11-23',
     false,
     'app',
     pg_catalog.clock_timestamp()
@@ -840,7 +860,7 @@ select throws_ok(
 
 reset role;
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select throws_ok(
   $$select public.cancel_event(
@@ -925,7 +945,7 @@ reset role;
 delete from public.events
 where id = '12000000-0000-4000-8000-000000000004';
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', pg_temp.calendar_claims(), true);
 set local role authenticated;
 select throws_ok(
   $$select public.cancel_event(

@@ -1,6 +1,6 @@
 # Master v3 요구사항 반영·차이점 및 단계별 실행 계획
 
-기준일: 2026-10-14. 첨부된 Master v3 전체 문서와 현재 저장소 소스를 대조했다. 이 문서는 구현·배포 완료 보고서가 아니다. 아래의 ‘구현’은 소스에서 확인한 범위이며, 운영 DB 적용·실기기 성공·부하 시험·스토어 심사 통과를 뜻하지 않는다. 첨부 DDL을 실행하지 않았고 회원 정보도 조회하지 않았다.
+기준일: 2026-10-15. 첨부된 Master v3 전체 문서와 현재 저장소 소스를 대조했다. 이 문서는 전 기능 구현·배포 완료 보고서가 아니다. 아래의 ‘구현’은 소스에서 확인한 범위이며, 운영 DB 적용·실기기 성공·부하 시험·스토어 심사 통과를 뜻하지 않는다. 첨부 DDL을 실행하지 않았고 회원 정보도 조회하지 않았다.
 
 ## 우선 확정할 제품 기준
 
@@ -10,6 +10,21 @@
 - 기존 웹의 clean feed B·실제 로고·6개 회원 목적지를 네이티브에서도 유지한다. 통독/QT는 기능성 홈 위젯으로 더하고 기존 공지·피드·모임·일정을 없애지 않는다.
 - 만 14세 이상 확인, 5종 버전 동의, 최신 동의 이전의 보호 데이터 차단, 조직 범위 RLS, 민감 행위의 최근 Google 재인증과 감사 기록을 유지한다.
 - 비밀 채팅 감시와 최고 관리자 원본 무조건 조회를 구현하지 않는다. 신고된 대상에 한해 공개된 운영 정책, 제한된 담당 권한, 필수 열람 사유·감사 기록·최소 증거 보존으로 조사한다. 신고 검토는 새 대화방 회원권이나 일반 DM 열람권을 만들지 않는다.
+
+## 2026-10-15 기본 기능·응답성 보완
+
+- SwiftUI 게시판에 빈 목록에서도 보이는 **글쓰기**, 서버 게시판별 필터, 불러온 글 검색, 페이지 추가 조회, 텍스트 게시·댓글 작성을 연결했다. `save_owned_post_draft` → `publish_owned_post`를 사용하고 응답 불명확 시 같은 UUID의 상태를 먼저 확인한다. 댓글 역시 같은 ID의 등록 여부를 조회하고 사용자가 직접 재시도한다. 임의 새 게시판 생성, 게시글 수정·삭제·첨부·신고의 네이티브 동등성까지 완료했다는 의미는 아니다.
+- SwiftUI 채팅은 채널/1:1을 구분하고 생성·상대 선택 후 모달을 닫아 실제 대화 화면으로 이동한다. 상대 목록은 처음부터 최대 10,000명을 조회하던 방식 대신 50개 회원 행 단위로 읽고 명시적으로 더 불러온다. 검색 범위가 현재 불러온 회원임을 표시한다. 채널 목록과 개인 대화 요약의 독립 조회를 병렬화하고 중복 조회를 합친다. 첨부·반응·멘션·전달·실시간 수신은 여전히 별도 미구현이다.
+- 웹과 SwiftUI에 월간 달력, 이전/다음 달·오늘, 날짜별 일정 수와 선택일 목록을 추가했다. 한국 날짜·자정 종료·여러 날 일정·윤년을 처리한다. 기존 RPC가 시작 시각으로 조회하고 최대 200행으로 제한하므로 그리드 앞 7일을 포함하고 포화된 구간은 나누어 조회한다. 동일 시각에 200행이 몰려 완전성을 확인하지 못하면 일부를 전체처럼 표시하지 않고 오류를 낸다.
+- SwiftUI 홈은 동일 세션의 정상적인 갱신 중 기존 목록을 유지하고 중복 조회를 막는다. 계정·교회·세션·동의 변경 또는 권한 거부 시 보호 자료를 폐기한다. 앱 복귀 시 유효 토큰을 불필요하게 갱신하지 않되 서버 신원·최신 동의 검증은 유지한다. 공개 법적 문서와 최소 자기 동의 상태는 병렬 조회하며 보호 context는 두 검증 이후에만 읽는다.
+- 동시 토큰 갱신의 모든 대기자는 로그아웃/계정 변경 이후 이전 계정 토큰을 다시 저장하지 않도록 갱신 주체를 확인한다. 캘린더 날짜 파싱·표시와 날짜별 인덱스도 재사용한다. 실제 대규모 부하·실기기 프레임 시간 개선율을 측정한 결과는 아니다.
+
+검증 및 배포 경계:
+
+- 웹 전체 52개 파일/427개 테스트 통과 후 날짜 인덱스 최적화에 대해 캘린더 관련 3개 파일/20개 테스트와 production build/no-demo 검사를 다시 통과했다. 실제 로컬 데모 브라우저에서 날짜별 행사·이전/다음 달·오늘 복귀·새로고침·light/dark·390px 폭 무가로넘침을 확인했다. 운영 회원 자료가 아닌 명시적 로컬 데모 검증이다.
+- 최종 SwiftUI XCTest **83개 통과**. 한국 자정·윤년·여러 날 행사·200행 포화·페이지·세션 전환·동시 토큰 갱신 회귀를 포함한다. 별도 일회성 hosting-controller smoke로 실제 SwiftUI 게시글 폼·달력을 렌더링해 확인한 뒤 해당 임시 파일을 삭제하고 최종 테스트를 다시 실행했다. 이 검증의 입력은 메모리 내 QA 데이터이며 운영 게시/동의/메시지를 생성하지 않았다.
+- 보안 비밀 스캔·법적 문서 hash·마이그레이션 lint·Edge 보안 36개·보호 모바일 runtime 28개 점검 통과. 서버 RLS/RPC를 교체하거나 운영 DB 마이그레이션을 적용하지 않았다.
+- 연결된 iPhone에 서명한 개발 앱 설치 성공. 실행 요청은 기기 잠금(`FBSOpenApplicationErrorDomain: Locked`)으로 차단됐다. 실기기 Google 복귀·게시/댓글·생성 후 대화 입장·실제 행사 RSVP의 end-to-end 완료 증거와 부하/프레임 시간 실측은 아직 없다. 웹 운영 배포·TestFlight·App Store 제출을 하지 않았다.
 
 ## 최신 요청: 로그인과 회원가입 분리
 
@@ -31,13 +46,13 @@
 | 요구 | 체크 | 웹 / 백엔드 확인 범위 | SwiftUI 확인 범위 | 추가 작업과 근거 경로 |
 | --- | --- | --- | --- | --- |
 | REQ-HOM-01 정적 성경·오프라인 | [ ] 대기 | 정적 성경 본문·판본 라이선스·오프라인 본문 패키지 미확인 | 성경 뷰어 미확인 | 배포/오프라인/수정 허용이 확인된 판본만 도입. `apps/web/src/pages/MemberHomePage.tsx`, `apps/ios-native/Sources/NativeWebAlignedViews.swift`는 기존 홈 기반이며 성경 구현 증거가 아님 |
-| REQ-HOM-02 진도·연속 일수·랭킹 | [ ] 대기 | 서버 진도·중복 체크·집계 계약 미확인 | 진도 체크 미확인 | 서버 한국 날짜, 장 범위 검증·고유 체크·멱등 쓰기, 옵트인 조직 집계 및 작은 집단 비식별 필요. `apps/web/src/serviceTime.ts`의 서버시계 패턴 재사용 |
-| REQ-HOM-03 QT·아멘·AI 연결 | [ ] 부분 | 기도/나눔 게시판·AI 템플릿은 있음. 날짜·구절별 QT와 아멘 고유 반응·AI 실제 답변 없음 | 게시글 열람·AI 초안은 있음. QT 작성 없음 | `apps/web/src/pages/FeedPages.tsx`, `AIAssistantPage.tsx`, `apps/ios-native/Sources/NativeCommunityViews.swift`, `NativeWebAlignedViews.swift` |
+| REQ-HOM-02 진도·연속 일수·랭킹 | [ ] 부분 | 선택 동의 기반 본인 통독 진도·서버 한국 날짜·연속 일수 있음. 조직 랭킹 없음 | 개인 통독 위젯과 진도 있음 | 아래 B-1 검증 기록 및 `NativeFaithViews.swift`. 조직 집계는 명시적 옵트인·최소 표본 설계 필요 |
+| REQ-HOM-03 QT·아멘·AI 연결 | [ ] 부분 | 비공개 QT·명시적 게시판 사본 공유·AI 템플릿 있음. 고유 아멘·실제 AI 답변 없음 | 비공개 QT 저장·삭제, 게시글·댓글 작성 있음. QT 공유·아멘 없음 | `FaithPages.tsx`, `NativeFaithViews.swift`, `NativeBoardPostDetailView.swift`. 개인 기록과 게시판 공개 사본의 권한·삭제 경계 유지 |
 | REQ-ORG-01 조직 트리·부서 | [ ] 부분 | 총회/노회/교회 트리와 교회 고정 4개 부서 구현. 첨부의 연합부서 소속 모델은 없음 | 소속 노회→교회 선택·부서 직책 신청 있음. 전체 조직 관리/명단 기능 동등성 미완 | `apps/web/src/pages/OrganizationAdministrationPage.tsx`, `DepartmentOfficerManagementPage.tsx`, `supabase/migrations/202608230009_hierarchical_governance.sql`, `202608270014_church_department_offices.sql`, `apps/ios-native/Sources/NativeOnboardingView.swift` |
 | REQ-ORG-02 범위별 연도 임원·이력 | [ ] 부분 | 3계층+교회 부서 연도 직책·위임·직책 신청 있음. 연합부서 추가 범위 대기 | 범위별 신청·신청 심사 있음. 전체 역대 임원 관리 UI 미완 | `apps/web/src/pages/SignupScopedOfficePicker.tsx`, `apps/ios-native/Sources/NativeSignupOfficeRequests.swift`, `supabase/migrations/20261014090403_signup_scoped_office_requests.sql` 및 조직/부서 마이그레이션 |
 | REQ-AUTH-01 총관리자·목사 지정 | [ ] 부분 | 플랫폼 관리자, 사역자/임원 승인, 명시적 pastor 연도 임명 있음. 자유 조직 개설 UI는 별도 검증 필요 | 관리자 가입 심사·직책 심사 있음. 임의 조직 개설 UI 미확인 | `apps/web/src/pages/ProfilePages.tsx`, `OrganizationAdministrationPage.tsx`, `apps/ios-native/Sources/NativeApprovalOperations.swift`; `profiles.system_role` 직접 변경 방식은 사용 안 함 |
 | REQ-AUTH-02 성도 승인·위임·스태프 | [ ] 부분 | 같은 교회 사역자/임원 회원 승인, 명시적 pastor/회장 범위 위임 있음. 포괄 STAFF 기본 역할 없음 | 같은 교회 회원 승인 있음. 일반 위임·행사 스태프 관리 화면 미완 | `apps/web/src/pages/ProfilePages.tsx`, `OrganizationAdministrationPage.tsx`, `apps/ios-native/Sources/NativeApprovalOperations.swift`; 행사별 만료 권한만 별도 설계 |
-| REQ-EVT-01 참석·출발지·차량 설문 | [ ] 부분 | 반복 일정·참석/미정/불참/대기·정원 있음. 부분참석 시간·출발지·운전 지원 자가 설문은 없음 | 일정 생성/수정/취소 있음. 회원 RSVP·차량 설문 동등성 미완 | `apps/web/src/pages/EventPages.tsx`, `apps/web/src/data/events.ts`, `apps/ios-native/Sources/NativeEventEditor.swift`, `supabase/migrations/202608270012_events_calendar.sql` |
+| REQ-EVT-01 참석·출발지·차량 설문 | [ ] 부분 | 월간 캘린더·반복 일정·참석/미정/불참/대기·정원 있음. 부분참석 시간·출발지·운전 지원 자가 설문 없음 | 월간 달력·선택일 일정·생성/수정/취소·RSVP 있음. 차량 설문 없음 | `EventPages.tsx`, `NativeCalendar.swift`, `NativeEventEditor.swift`, `202608270012_events_calendar.sql` |
 | REQ-EVT-02 조·차량·숙소 배정 | [ ] 부분 | 조/차량 추가·운전자 포함 좌석 제한·균등 순환 조·좌석 기반 자동 배정·수동 선택·revision 저장 있음. 숙소·드래그·교회 묶음·인구통계 기반 편성 없음 | 조/차량 배정 UI 없음 | `apps/web/src/pages/EventLogisticsPanel.tsx`, `supabase/migrations/20261014000100_event_logistics.sql`. 나이/성별/부서 추론 금지; 필요 시 명시적 자가 입력·동의 검토 |
 | REQ-EVT-03 다중 시트 xlsx | [ ] 대기 | 행사별 엑셀 내보내기 미확인 | 행사 내보내기 미확인 | 권한 재확인·최소 필드·수식 삽입 방어·명단 내려받기 감사와 보존 안내. `EventLogisticsPanel.tsx`의 최소 roster 계약 기반 확장 |
 | REQ-EVT-04 QR 명찰·출석·납부 | [ ] 대기 | 행사별 서명/만료 QR·스캔·중복 출석·납부 계약 미확인 | QR 표시/카메라 스캔 미확인 | UUID 원문 QR 대신 짧은 서버 검증 토큰, 행사/회차/회원 바인딩, 재사용 방지·오프라인 동기화 정책·스태프 범위·카메라 권한 추가 |
@@ -45,8 +60,8 @@
 | REQ-MIN-02 Jitsi 인앱 회의 | [ ] 대기 | Jitsi SDK·회의 서버·입장 토큰 미확인 | Jitsi 네이티브 회의 미확인 | 회의 생성/참석/종료 권한·대기실·추측 불가 room·녹화 동의·카메라/마이크·장애 복귀 검증. React SDK를 SwiftUI 화면으로 간주하지 않음 |
 | REQ-FIN-01 독립 장부·회비 자동 연동 | [ ] 부분 | 교회 임원 연도별 수입/지출 장부·직책 쓰기 권한 있음. 조직/행사 독립 장부·회비 자동 전표 없음 | 실제 장부 작성 화면 없음 | `apps/web/src/pages/ExecutiveOperationsPages.tsx`, `supabase/migrations/202608050007_executive_operations.sql`. 납부 수정/취소는 감사 가능한 역분개, 멱등 전표·금액 검증 필요 |
 | REQ-FIN-02 영수증·결산서 | [ ] 대기 | 일반 미디어 직접 업로드는 있으나 회계 영수증/R2/100KB WebP/결산 xlsx 아님 | 영수증 촬영·첨부 없음 | `apps/web/src/data/mediaUpload.ts`, `docs/operations/media-quarantine-runbook.md`. 100KB는 품질 목표로 처리하고 판독 불가 영수증 강제 압축 금지; 회계 비공개 권한·삭제/보존 계약 필요 |
-| REQ-COM-01 기도·익명·공문 | [ ] 부분 | 공지/기도/나눔/미디어 글·댓글·신고·차단 있음. 익명 Q&A·기도 고유 반응·공문 수신 확인·경조사 전용 구조 없음 | 게시글 열람 있음. 작성/댓글/신고 전체 동등성 미완 | `apps/web/src/pages/FeedPages.tsx`, `SafetyPrivacyPages.tsx`, `apps/web/src/components/SafetyControls.tsx`, `apps/ios-native/Sources/NativeCommunityViews.swift` |
-| REQ-COM-02 채널·비공개·DM | [ ] 부분 | 회원 생성 공개/초대 비공개 채널, DM, 스레드/멘션/반응/전달/미디어·Realtime 있음. 교회 범위 밖 공개 채널은 없음 | 교회 채널 목록·텍스트 송수신 있음. 채널 생성·DM·리치메시지·Realtime 동등성 미완 | `apps/web/src/pages/ChannelPages.tsx`, `ChatPages.tsx`, `apps/web/src/data/channels.ts`, `supabase/migrations/20260904223543_community_channels.sql`, `20260909135418_channel_rich_messages.sql`, `20260913022919_channel_realtime_threads_notifications.sql`, `apps/ios-native/Sources/NativeCommunityViews.swift` |
+| REQ-COM-01 기도·익명·공문 | [ ] 부분 | 공지/기도/나눔/미디어 글·댓글·신고·차단 있음. 익명 Q&A·기도 고유 반응·공문 수신 확인·경조사 전용 구조 없음 | 게시판 필터·검색·추가 조회·텍스트 게시·댓글 있음. 첨부·수정/삭제·신고·차단 동등성 미완 | `FeedPages.tsx`, `SafetyPrivacyPages.tsx`, `NativeBoardFeedView.swift`, `NativeBoardComposer.swift`, `NativeBoardPostDetailView.swift` |
+| REQ-COM-02 채널·비공개·DM | [ ] 부분 | 회원 생성 공개/초대 비공개 채널, DM, 스레드/멘션/반응/전달/미디어·Realtime 있음. 교회 범위 밖 공개 채널 없음 | 채널 생성·참여/초대 수락·DM 상대 선택·텍스트 송수신, 생성 후 입장 있음. 리치메시지·Realtime 미완 | `ChannelPages.tsx`, `ChatPages.tsx`, `NativeCommunityCollaboration.swift`, `NativeChatState.swift`. 본문 상단 2026-10-15 보완 범위 참조 |
 | REQ-COM-03 실제 AI 사역·쿼터 | [ ] 부분 | 연결 준비 템플릿·메모리 초안만 있음. 실제 모델 호출·일일 서버 쿼터 없음 | 연결 준비 템플릿만 있음 | `apps/web/src/pages/AIAssistantPage.tsx`, `apps/ios-native/Sources/NativeWebAlignedViews.swift`, `docs/architecture/ai-assistant-integration.md`. 서버 키·동의·분당/일일/전체예산·비용 차단 필요 |
 | REQ-COM-04 교회 YouTube 라이브 | [ ] 대기 | 방송 상태·배너·검증 URL·플레이어·주보 동시 화면 없음 | 라이브 플레이어 없음 | `docs/architecture/ADR-001-managed-livestreaming.md`는 제안/게이트 문서이지 구현 아님. 공개 YouTube를 비공개 교회 스트림으로 표시하지 않음 |
 | REQ-ADM-01 사용량 관제 | [ ] 대기 | 역할 맞춤 관리자 홈은 있음. 실제 공급자 DB/AI/quota 관제 미확인 | 사용량 관제 없음 | `apps/web/src/pages/ManagerDashboardPage.tsx`는 요금·인프라 모니터 증거 아님. 서버 인증 공급자 API·실측·수집시각·누락 상태·경보 설계 |

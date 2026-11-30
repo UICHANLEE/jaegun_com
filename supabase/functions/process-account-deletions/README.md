@@ -1,6 +1,6 @@
 # process-account-deletions
 
-Scheduler-only worker for the irreversible half of Jaegun account deletion. It claims deletion requests whose 14-day grace period has ended, removes only exact allowlisted private Storage objects, finalizes product-data anonymization, hard-deletes the GoTrue identity, verifies that the identity is absent, and completes the durable request.
+Scheduler-only worker for the irreversible half of Jaegun account deletion. It claims deletion requests whose 14-day grace period has ended, removes only exact allowlisted private Storage objects, finalizes product-data anonymization, revokes any stored Apple authorization, hard-deletes the GoTrue identity, verifies that the identity is absent, and completes the durable request.
 
 ## Deployment contract
 
@@ -15,6 +15,35 @@ The response contains only aggregate counters. The worker never logs request IDs
 Applying migration `202608310018_account_deletion_scheduler_observability.sql` does not install a cron job or make an external request. Follow `docs/operations/account-deletion-runbook.md` to provision the same credential in Edge secrets, GitHub Actions, and Vault, then explicitly install the provider jobs. Before that cutover, the backward-compatible GitHub worker becomes the processor only after its separate enable variable is deliberately set and reports that provider health is unavailable.
 
 The committed GitHub schedule is disabled unless repository variable `ACCOUNT_DELETION_WORKER_ENABLED` is exactly `true`; `workflow_dispatch` remains an explicit processing action. After a verified provider heartbeat, set `ACCOUNT_DELETION_PROVIDER_REQUIRED=true` so an unavailable/invalid status contract or `providerConfigured=false` fails the watchdog instead of remaining a cutover warning.
+
+## Native Apple authorization
+
+Apply `20261123000300_apple_account_revocation.sql` before deploying this worker
+and the `capture-apple-authorization` Edge Function. Only the native app calls
+the latter: unauthenticated `GET` checks server configuration and schema;
+`POST` exchanges a one-time Apple authorization code only for the Apple
+identity verified against the caller's current Supabase bearer. The code,
+Apple access token, and Apple ID token are not persisted.
+
+Set `APPLE_NATIVE_CLIENT_SECRET` to a developer-signed Apple client-secret JWT
+(ES256 with the Sign in with Apple private key) for the native App ID
+`com.uichanlee.jaegun` and rotate the JWT before it expires. It is separate from
+the Supabase Auth provider's configuration. Set
+`APPLE_REFRESH_TOKEN_ENCRYPTION_KEY` to 32 random bytes encoded as unpadded
+base64url. That key must still decrypt existing records after a client secret
+rotation; do not replace it unless existing records are re-encrypted. These
+two secrets are server-only. A positive readiness response validates
+configuration shape and deployed schema, not the Apple key's validity; verify
+a real Apple token capture and revocation in a controlled release test.
+
+Tokens are encrypted before storage and are never returned to an app client.
+The worker calls [Apple's revocation endpoint](https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens)
+before hard-deleting the identity; Apple treats already-invalid tokens as
+success. An operational failure retries through the existing identity lease and
+does not hard-delete the identity or discard the token. The token row is
+deleted by cascade on Auth identity deletion. If no Apple token was ever
+captured, account deletion still proceeds. For such accounts, follow the
+[manual revocation instructions](https://support.apple.com/en-us/102571).
 
 ## Recovery guarantees
 

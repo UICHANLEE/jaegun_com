@@ -140,6 +140,12 @@ test("fresh OAuth proof is bound to the verified actor and signed session AMR", 
   assert.equal(check(), true);
   assert.equal(check({}, "another-user"), false);
   assert.equal(check({}, "social-user", ["email"]), false);
+  assert.equal(check({}, "social-user", ["apple"]), true);
+  assert.equal(check({}, "social-user", ["apple", "email"]), true);
+  assert.equal(check({}, "social-user", ["google", "apple"]), true);
+  assert.equal(check({}, "social-user", ["apple", "github"]), false);
+  assert.equal(check({}, "social-user", ["google", "github"]), false);
+  assert.equal(check({ amr: [{ method: "oauth", timestamp: now - 301 }] }, "social-user", ["apple"]), false);
   assert.equal(check({ session_id: undefined }), false);
   assert.equal(check({ session_id: "client-marker" }), false);
   assert.equal(check({ is_anonymous: true }), false);

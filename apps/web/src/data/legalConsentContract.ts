@@ -2,7 +2,7 @@ import {
   CONSENT_DOCUMENT_KEYS,
   CURRENT_LEGAL_DOCUMENTS,
   LEGACY_LEGAL_DOCUMENT_VERSION,
-  HISTORICAL_LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_VERSION,
   LEGAL_DOCUMENT_DATABASE_TITLE_BY_KEY_VERSION,
   LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION,
   findLegalDocument,
@@ -106,13 +106,10 @@ export function classifyRequiredConsentDocuments(
     && documents.every((document) => document.version === LEGACY_LEGAL_DOCUMENT_VERSION)) {
     return "legacy-v1";
   }
-  const independentVersions = [CURRENT_LEGAL_DOCUMENTS, HISTORICAL_LEGAL_DOCUMENTS.filter(
-    (document) => document.version === "2026-08-30",
-  )];
+  const version = documents[0]?.version;
   if (sameKeys(keys, CURRENT_REQUIRED_CONSENT_KEYS)
-    && independentVersions.some((recognized) => documents.every((document) => (
-      recognized.find((candidate) => candidate.key === document.key)?.version === document.version
-    )))) {
+    && (version === LEGAL_DOCUMENT_VERSION || version === "2026-10-14" || version === "2026-08-30")
+    && documents.every((document) => document.version === version)) {
     return "independent-v2";
   }
   throw new Error("서버의 필수 동의 문서 구성이 안전한 출시 계약과 일치하지 않습니다.");

@@ -1,6 +1,8 @@
+import "@fontsource-variable/noto-serif-kr";
 import "../styles.css";
 import "../theme.css";
 import "../components/mobile-layout.css";
+import "../bulletin.css";
 import { prepareNativeRuntime } from "./runtime";
 
 function showStartupFailure() {

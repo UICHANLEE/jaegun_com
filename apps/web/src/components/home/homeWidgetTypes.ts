@@ -1,4 +1,4 @@
-export const HOME_WIDGET_IDS = ["faith", "notice", "feed", "groups", "schedule"] as const;
+export const HOME_WIDGET_IDS = ["faith", "notice", "feed", "schedule", "groups"] as const;
 export type HomeWidgetId = (typeof HOME_WIDGET_IDS)[number];
 
 export const HOME_WIDGET_DEFINITIONS: Record<HomeWidgetId, { title: string; description: string; tone: "orange" | "green" | "blue" }> = {

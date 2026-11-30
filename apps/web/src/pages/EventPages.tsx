@@ -37,6 +37,7 @@ import { confirmDiscardChanges, useUnsavedChangesWarning } from "../unsavedChang
 import { EventFieldPanel } from "./EventFieldPanel";
 import { RecordAccessLinks } from './ScopedRecordsAccessLinks';
 import { EventLogisticsPanel } from "./EventLogisticsPanel";
+import { CORE_V1 } from '../releaseScope';
 import "./event-pages.css";
 import { calendarDays, countCalendarEvents, occursOnDay, seoulDay, shiftCalendarDay, shiftCalendarMonth } from "../eventCalendar";
 
@@ -359,13 +360,13 @@ export function EventDetailPage() {
                 {feedback ? <p className="event-rsvp__success" role="status">{feedback}</p> : null}
               </section>
             ) : null}
-            {viewer && mode !== "demo" ? <RecordAccessLinks eventId={occurrence.eventId} scopeId={occurrence.scopeId}/> : null}
-            {viewer && mode !== "demo" ? (
+            {!CORE_V1 && viewer && mode !== "demo" ? <RecordAccessLinks eventId={occurrence.eventId} scopeId={occurrence.scopeId}/> : null}
+            {!CORE_V1 && viewer && mode !== "demo" ? (
               <EventFieldPanel key={`${actorKey}:${occurrence.ownResponse}`} occurrenceId={occurrence.occurrenceId}
                 startsAt={occurrence.startsAt} endsAt={occurrence.endsAt} closed={cancelled}
                 onDirtyChange={setLogisticsDirty} />
             ) : null}
-            {!cancelled && viewer && mode === "demo" && occurrence.canManageLogistics ? (
+            {!CORE_V1 && !cancelled && viewer && mode === "demo" && occurrence.canManageLogistics ? (
               <EventLogisticsPanel key={actorKey} mode={mode} userId={viewer.profile.id}
                 occurrenceId={occurrence.occurrenceId} context={context}
                 rosterVersion={`${occurrence.yesCount}:${occurrence.maybeCount}:${occurrence.waitlistCount}:${occurrence.ownResponse}`}

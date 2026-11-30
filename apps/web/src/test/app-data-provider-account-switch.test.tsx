@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +44,11 @@ const remote = vi.hoisted(() => {
   let profileBio: string | null = null;
   let includeCommunityMedia = false;
   let contextHandler: (() => Result | Promise<Result>) | null = null;
+  let boardPaging: {
+    list: (args: Record<string, unknown>) => Result | Promise<Result>;
+    comments?: Record<string, unknown>[];
+    media?: Record<string, unknown>[];
+  } | null = null;
   const realtimeHandlers = new Map<string, (payload: Record<string, unknown>) => void>();
 
   const user = (id: string) => ({
@@ -232,6 +237,7 @@ const remote = vi.hoisted(() => {
           id: "post-with-media",
           organization_id: "org-1",
           board_id: "board-sharing",
+          board_slug: "fellowship",
           author_id: currentUserId,
           author_label: null,
           title: "공개범위 테스트",
@@ -277,6 +283,7 @@ const remote = vi.hoisted(() => {
     set prepareCleanupHandler(value: typeof prepareCleanupHandler) { prepareCleanupHandler = value; },
     set abandonDirectHandler(value: typeof abandonDirectHandler) { abandonDirectHandler = value; },
     set contextHandler(value: typeof contextHandler) { contextHandler = value; },
+    set boardPaging(value: typeof boardPaging) { boardPaging = value; },
     set profileAvatarPath(value: string | null) { profileAvatarPath = value; },
     set profileBio(value: string | null) { profileBio = value; },
     set includeCommunityMedia(value: boolean) { includeCommunityMedia = value; },
@@ -307,6 +314,7 @@ const remote = vi.hoisted(() => {
       profileBio = null;
       includeCommunityMedia = false;
       contextHandler = null;
+      boardPaging = null;
       realtimeHandlers.clear();
     },
     switchUser(id: string) {
@@ -340,6 +348,20 @@ const remote = vi.hoisted(() => {
     },
     from(table: string) {
       calls.push({ name: `from:${table}`, args: {} });
+      if (table === "post_media" && boardPaging) {
+        const rows = boardPaging.media ?? [];
+        let postIds: string[] = [];
+        const builder = resultBuilder(() => ({
+          data: rows.filter((row) => postIds.includes(String(row.post_id))),
+          error: null,
+        }));
+        builder.in = vi.fn((_column: string, ids: string[]) => {
+          postIds = ids;
+          calls.push({ name: "post_media:post_ids", args: { postIds } });
+          return builder;
+        });
+        return builder;
+      }
       const builder = resultBuilder(() => tableResult(table));
       builder.insert = vi.fn((values: Record<string, unknown>) => {
         calls.push({ name: `insert:${table}`, args: values });
@@ -352,8 +374,14 @@ const remote = vi.hoisted(() => {
     },
     rpc(name: string, args: Record<string, unknown> = {}) {
       calls.push({ name, args });
-      if (name === "list_community_posts") return resultBuilder(() => tableResult("posts"));
-      if (name === "list_community_comments") return resultBuilder(() => ({ data: [], error: null }));
+      if (name === "list_community_posts") {
+        const paging = boardPaging;
+        return resultBuilder(() => paging ? paging.list(args) : tableResult("posts"));
+      }
+      if (name === "list_community_comments") return resultBuilder(() => ({
+        data: (boardPaging?.comments ?? []).filter((row) => (args.p_post_ids as string[]).includes(String(row.post_id))),
+        error: null,
+      }));
       if (name === "send_message_batch") return sendHandler(args);
       if (name === "reconcile_message_batch") return reconcileMessageHandler(args);
       if (name === "publish_owned_post") return publishHandler(args);
@@ -487,6 +515,22 @@ function deferred<T>() {
 async function renderLoadedProvider() {
   render(<AppDataProvider><Probe /></AppDataProvider>);
   await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("user-a"));
+}
+
+const boardRows = Array.from({ length: 60 }, (_, index) => ({
+  id: `board-post-${String(index + 1).padStart(2, "0")}`,
+  board_slug: "fellowship",
+  author_id: index <= 30 ? "user-a" : "user-b",
+  title: `게시글 ${index + 1}`,
+  body: "본문",
+  is_pinned: index === 0,
+  published_at: new Date(Date.UTC(2026, 7, 30, 0, 0, index === 0 ? 0 : 60 - index)).toISOString(),
+}));
+
+function listBoardRows({ p_post_id, p_offset, p_limit }: Record<string, unknown>) {
+  return p_post_id
+    ? boardRows.filter((row) => row.id === p_post_id)
+    : boardRows.slice(Number(p_offset), Number(p_offset) + Number(p_limit));
 }
 
 describe("AppDataProvider account-switch operation boundaries", () => {
@@ -1023,5 +1067,216 @@ describe("AppDataProvider account-switch operation boundaries", () => {
         duration_seconds: null,
       },
     }));
+  });
+});
+
+describe("AppDataProvider board paging", () => {
+  beforeEach(() => remote.reset());
+
+  it("hydrates only unseen rows in the next page, preserving detail and local changes", async () => {
+    const next = deferred<{ data: typeof boardRows; error: null }>();
+    const detail = boardRows[30];
+    const withMedia = boardRows[31];
+    remote.boardPaging = {
+      list: (args) => args.p_offset === 30 ? next.promise : {
+        data: args.p_post_id === detail.id ? [{ ...detail, title: "직접 조회한 최신 제목" }] : listBoardRows(args),
+        error: null,
+      },
+      comments: [{
+        id: "page-comment", post_id: withMedia.id, author_id: "comment-author",
+        body: "이전 게시글의 댓글", created_at: withMedia.published_at,
+      }],
+      media: [{
+        id: "page-media", post_id: withMedia.id, storage_path: "org-1/posts/page/photo.jpg",
+        kind: "image", mime_type: "image/jpeg", byte_size: 100, sort_order: 0,
+      }],
+    };
+    const { result } = renderHook(useAppData, { wrapper: AppDataProvider });
+    await waitFor(() => expect(result.current.hasMorePosts).toBe(true));
+    expect(result.current.posts.map((post) => post.id)).toEqual(boardRows.slice(0, 30).map((row) => row.id));
+    await act(async () => { await result.current.ensurePost(detail.id); });
+
+    const callsBeforePage = remote.calls.length;
+    const sessionsBeforePage = remote.auth.getSession.mock.calls.length;
+    let page!: Promise<void>;
+    let overlappingPage!: Promise<void>;
+    act(() => {
+      page = result.current.loadMorePosts();
+      overlappingPage = result.current.loadMorePosts();
+    });
+    await act(async () => { await result.current.addComment(boardRows[0].id, "로컬 댓글"); });
+    await act(async () => {
+      next.resolve({ data: boardRows.slice(30), error: null });
+      await Promise.all([page, overlappingPage]);
+    });
+
+    const newPostIds = boardRows.slice(31).map((row) => row.id);
+    expect(remote.calls.slice(callsBeforePage).filter((call) => !call.name.endsWith(":comments"))).toEqual([
+      { name: "list_community_posts", args: { p_limit: 31, p_offset: 30 } },
+      { name: "from:post_media", args: {} },
+      { name: "post_media:post_ids", args: { postIds: newPostIds } },
+      { name: "list_community_comments", args: { p_post_ids: newPostIds, p_limit: 1000, p_offset: 0 } },
+      { name: "list_visible_profiles", args: { p_profile_ids: ["user-b", "comment-author"] } },
+    ]);
+    expect(remote.auth.getSession.mock.calls).toHaveLength(sessionsBeforePage);
+    expect(result.current.posts.map((post) => post.id)).toEqual(boardRows.map((row) => row.id));
+    expect(result.current.posts[0].comments[0].body).toBe("로컬 댓글");
+    expect(result.current.posts[30].title).toBe("직접 조회한 최신 제목");
+    expect(result.current.posts[31]).toMatchObject({
+      category: "sharing",
+      authorName: "사용자 B",
+      media: [{ id: "page-media", url: "https://signed.test/file" }],
+      comments: [{ id: "page-comment", authorName: "사용자 B", body: "이전 게시글의 댓글" }],
+    });
+    expect(result.current.hasMorePosts).toBe(false);
+  });
+
+  it("lets an older page commit before a parallel refresh snapshots the loaded depth", async () => {
+    const next = deferred<{ data: typeof boardRows; error: null }>();
+    remote.boardPaging = {
+      list: (args) => args.p_offset === 30 ? next.promise : { data: listBoardRows(args), error: null },
+    };
+    const { result } = renderHook(useAppData, { wrapper: AppDataProvider });
+    await waitFor(() => expect(result.current.hasMorePosts).toBe(true));
+    let page!: Promise<void>;
+    let refresh!: Promise<void>;
+    act(() => {
+      page = result.current.loadMorePosts();
+      refresh = result.current.refresh();
+    });
+    await act(async () => {
+      next.resolve({ data: boardRows.slice(30), error: null });
+      await Promise.all([page, refresh]);
+    });
+    expect(remote.calls.filter((call) => call.name === "list_community_posts").map((call) => call.args)).toEqual([
+      { p_limit: 31, p_offset: 0 },
+      { p_limit: 31, p_offset: 30 },
+      { p_limit: 61, p_offset: 0 },
+    ]);
+    expect(result.current.posts.map((post) => post.id)).toEqual(boardRows.map((row) => row.id));
+    expect(result.current.hasMorePosts).toBe(false);
+  });
+
+  it("retries a failed page at the same offset independently of an older failing refresh", async () => {
+    const context = deferred<{ data: null; error: Error }>();
+    const failure = new Error("page failed");
+    let failPage = true;
+    remote.boardPaging = {
+      list: (args) => args.p_offset === 30 && failPage
+        ? { data: null, error: failure }
+        : { data: listBoardRows(args), error: null },
+    };
+    const { result } = renderHook(useAppData, { wrapper: AppDataProvider });
+    await waitFor(() => expect(result.current.hasMorePosts).toBe(true));
+    remote.contextHandler = () => context.promise;
+    let refresh!: Promise<unknown>;
+    let page!: Promise<unknown>;
+    act(() => {
+      refresh = result.current.refresh().catch((reason: unknown) => reason);
+      page = result.current.loadMorePosts().catch((reason: unknown) => reason);
+    });
+    await act(async () => {
+      context.resolve({ data: null, error: new Error("context failed") });
+      expect(await refresh).toMatchObject({ message: "context failed" });
+      expect(await page).toBe(failure);
+    });
+    expect(result.current.posts).toHaveLength(30);
+    expect(result.current.hasMorePosts).toBe(true);
+    failPage = false;
+    await act(async () => { await result.current.loadMorePosts(); });
+    expect(remote.calls.filter((call) => call.name === "list_community_posts").map((call) => call.args)).toEqual([
+      { p_limit: 31, p_offset: 0 },
+      { p_limit: 31, p_offset: 30 },
+      { p_limit: 31, p_offset: 30 },
+    ]);
+    expect(result.current.posts).toHaveLength(60);
+    expect(result.current.hasMorePosts).toBe(false);
+  });
+
+  it("moves a pending page back when a confirmed deletion shifts the loaded prefix", async () => {
+    const next = deferred<{ data: typeof boardRows; error: null }>();
+    const remaining = boardRows.slice(1);
+    remote.boardPaging = {
+      list: (args) => args.p_offset === 30 ? next.promise : {
+        data: args.p_offset === 29 ? remaining.slice(29) : listBoardRows(args),
+        error: null,
+      },
+    };
+    const { result } = renderHook(useAppData, { wrapper: AppDataProvider });
+    await waitFor(() => expect(result.current.hasMorePosts).toBe(true));
+    let page!: Promise<void>;
+    act(() => { page = result.current.loadMorePosts(); });
+    await act(async () => { await result.current.deletePost(boardRows[0].id, 1); });
+    await act(async () => {
+      next.resolve({ data: boardRows.slice(30), error: null });
+      await page;
+    });
+    expect(remote.calls.filter((call) => call.name === "list_community_posts").map((call) => call.args.p_offset))
+      .toEqual([0, 30, 29]);
+    expect(result.current.posts.map((post) => post.id)).toEqual(remaining.map((row) => row.id));
+    expect(result.current.hasMorePosts).toBe(false);
+  });
+
+  it("does not use the old offset during a block-triggered visibility refresh", async () => {
+    const next = deferred<{ data: typeof boardRows; error: null }>();
+    const freshPrefix = deferred<{ data: typeof boardRows; error: null }>();
+    const remaining = boardRows.filter((_row, index) => index !== 0 && index !== 31);
+    let blocking = false;
+    remote.boardPaging = {
+      list: (args) => args.p_offset === 30
+        ? next.promise
+        : blocking ? freshPrefix.promise : { data: listBoardRows(args), error: null },
+    };
+    const { result } = renderHook(useAppData, { wrapper: AppDataProvider });
+    await waitFor(() => expect(result.current.hasMorePosts).toBe(true));
+    let page!: Promise<void>;
+    act(() => { page = result.current.loadMorePosts(); });
+    blocking = true;
+    await act(async () => { await result.current.blockPostAuthor(boardRows[0].id); });
+    expect(result.current.hasMorePosts).toBe(false);
+    await act(async () => {
+      await result.current.loadMorePosts();
+      next.resolve({ data: boardRows.slice(30), error: null });
+      await page;
+    });
+    expect(remote.calls.filter((call) => call.name === "list_community_posts" && call.args.p_offset === 30)).toHaveLength(1);
+    expect(result.current.posts).toHaveLength(29);
+
+    await act(async () => { freshPrefix.resolve({ data: remaining.slice(0, 31), error: null }); });
+    await waitFor(() => expect(result.current.hasMorePosts).toBe(true));
+    expect(result.current.posts.map((post) => post.id)).toEqual(remaining.slice(0, 30).map((row) => row.id));
+  });
+
+  it.each(["account", "consent"] as const)("discards an in-flight page after a %s change", async (transition) => {
+    const next = deferred<{ data: typeof boardRows; error: null }>();
+    remote.boardPaging = {
+      list: (args) => args.p_offset === 30 ? next.promise : {
+        data: remote.currentUserId === "user-a" ? listBoardRows(args) : [],
+        error: null,
+      },
+    };
+    const { result } = renderHook(useAppData, { wrapper: AppDataProvider });
+    await waitFor(() => expect(result.current.hasMorePosts).toBe(true));
+    let page!: Promise<void>;
+    act(() => { page = result.current.loadMorePosts(); });
+    expect(remote.calls).toContainEqual({ name: "list_community_posts", args: { p_limit: 31, p_offset: 30 } });
+    act(() => {
+      if (transition === "account") remote.switchUser("user-b");
+      else remote.triggerConsentDocumentChange();
+    });
+    await waitFor(() => {
+      if (transition === "account") expect(result.current.viewer?.profile.id).toBe("user-b");
+      else expect(result.current.consentGateOpen).toBe(false);
+      expect(result.current.loading).toBe(false);
+    });
+
+    const callsBeforeOldPage = remote.calls.length;
+    await act(async () => {
+      next.resolve({ data: boardRows.slice(30), error: null });
+      await page;
+    });
+    expect(remote.calls).toHaveLength(callsBeforeOldPage);
+    expect(result.current.posts).toEqual([]);
+    expect(result.current.hasMorePosts).toBe(false);
   });
 });

@@ -23,7 +23,11 @@
     padding: max(28px, var(--mobile-safe-top)) max(20px, var(--mobile-safe-right)) max(28px, var(--mobile-safe-bottom)) max(20px, var(--mobile-safe-left));
   }
   .app-shell__stage, .app-main, .page, .focused-page { min-width: 0; }
-  .app-main { padding-bottom: calc(84px + var(--mobile-safe-bottom)); }
+  /* Measure the actual navigation, including large text and the home indicator.
+     Fixed estimates clip the last row when the menu grows on smaller devices. */
+  .app-main { padding-bottom: calc(var(--mobile-navigation-height, calc(68px + var(--mobile-safe-bottom))) + 24px); }
+  html { scroll-padding-bottom: calc(var(--mobile-navigation-height, 68px) + 24px); }
+  .app-main :is(button, a, input, textarea, select) { scroll-margin-bottom: calc(var(--mobile-navigation-height, 68px) + 24px); }
   .focused-page { min-height: 100dvh; padding-bottom: var(--mobile-safe-bottom); }
   .mobile-global-header {
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) 44px;
@@ -40,7 +44,7 @@
     padding: 6px max(4px, var(--mobile-safe-right)) var(--mobile-safe-bottom) max(4px, var(--mobile-safe-left));
   }
   .bottom-nav a { min-height: 55px; min-width: 44px; font-size: .75rem; }
-  .bottom-nav a span { white-space: nowrap; }
+  .bottom-nav a span { white-space: normal; text-align: center; overflow-wrap: anywhere; }
   .manager-bottom-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .page-toolbar { padding-top: calc(4px + var(--mobile-safe-top)); }
   .manager-shell .page-toolbar { padding-top: 4px; }

@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
+import { revokeStoredAppleAuthorization } from "../_shared/apple-authorization.ts";
 import { secretsEqual } from "../_shared/push-security.ts";
 import {
   type AccountCleanupItem,
@@ -201,6 +202,14 @@ async function processIdentityClaim(
 ): Promise<void> {
   if (claim.user_id === null) {
     await completeIdentityClaim(client, claim.request_id, totals);
+    return;
+  }
+
+  try {
+    await revokeStoredAppleAuthorization(client, claim.user_id);
+  } catch {
+    // Keep the identity and retry the claim if Apple revocation is unavailable.
+    totals.retryRequired += 1;
     return;
   }
 

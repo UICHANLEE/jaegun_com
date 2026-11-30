@@ -152,6 +152,7 @@ struct NativeAccountDeletionView: View {
     var body: some View {
         Form {
             if let error = model.error { Text(error).foregroundStyle(.red) }
+            if let error = session.error { Text(error).foregroundStyle(.red) }
             if let notice = model.notice { Text(notice) }
             Section("계정 삭제") {
                 Text("삭제를 요청하면 공동체 접근이 중지되고 14일 유예 후 계정이 삭제됩니다. 법적 보존 대상과 공유된 자료는 개인정보 처리방침의 보존·삭제 기준을 따릅니다.")
@@ -163,7 +164,12 @@ struct NativeAccountDeletionView: View {
                     TextField("확인 문구: 계정 삭제", text: $confirmation)
                     TextField("탈퇴 사유 (선택, 500자 이내)", text: $reason, axis: .vertical).lineLimit(2...5)
                     SecureField("현재 비밀번호 (이메일 계정)", text: $password).textContentType(.password)
-                    Button("Google로 본인 확인") { Task { _ = await session.reauthenticateForAccountDeletion() } }.frame(minHeight: 44)
+                    if session.verifiedGoogleIdentity {
+                        Button("Google로 본인 확인") { Task { _ = await session.reauthenticateForAccountDeletion() } }.frame(minHeight: 44)
+                    }
+                    if session.verifiedAppleIdentity {
+                        NativeAppleSignInButton(reauthenticate: true)
+                    }
                     Button("계정 삭제 요청", role: .destructive) { confirming = true }.frame(minHeight: 44)
                         .disabled(!NativeAccountPolicy.validDeletion(confirmation: confirmation, reason: reason, password: password) || model.snapshot.isEmpty)
                 }

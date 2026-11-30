@@ -1,5 +1,7 @@
 # App Store Connect 1.0 메타데이터 초안
 
+> **Capacitor 역사 기록 — 비현행.** 현재 SwiftUI 앱을 제출할 때는 [SwiftUI 1.0 App Review 작업지](swiftui-app-review-1.0.md)를 사용한다.
+
 기준일: 2026-08-31
 대상: `apps/web` 번들 자산을 포함한 Capacitor iOS 앱 `재건 공동체`
 

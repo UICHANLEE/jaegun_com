@@ -15,6 +15,8 @@ struct NativeMediaAttachment: Identifiable {
 }
 
 enum NativeMediaPolicy {
+    static let maxImageMiB = 15
+    static let maxVideoMiB = 25
     static let formats = ["image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/heic": "heic", "image/heif": "heif", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm"]
     static func detectedMime(_ data: Data) -> String? {
         let b = [UInt8](data.prefix(32))
@@ -89,14 +91,15 @@ enum NativeMediaPolicy {
         return (request, actor)
     }
     func upload(fileURL: URL, purpose: String, targetID: String, organizationID: String, onObjectPathCreated: ((String)->Void)? = nil) async throws -> NativeMediaAttachment {
-        guard let directory = ["post":"posts", "message":"messages", "channel":"channels"][purpose], UUID(uuidString: targetID) != nil, UUID(uuidString: organizationID) != nil else { throw NativeAPIError.invalidData }
+        guard let directory = ["post":"posts", "message":"messages", "channel":"channels", "whisper":"whispers"][purpose], UUID(uuidString: targetID) != nil, UUID(uuidString: organizationID) != nil else { throw NativeAPIError.invalidData }
         let actor = try identity()
         guard let session, nativeText(session.context["membership"] as? [String: Any] ?? [:], "organization_id").lowercased() == organizationID.lowercased() else { throw NativeAPIError.security("업로드할 교회를 다시 확인해 주세요.") }
         let resource = try fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         let handle = try FileHandle(forReadingFrom: fileURL); defer { try? handle.close() }
         guard resource.isRegularFile == true, let size = resource.fileSize, size > 0,
               let mime = NativeMediaPolicy.detectedMime(try handle.read(upToCount: 32) ?? Data()), let ext = NativeMediaPolicy.formats[mime],
-              size <= (mime.hasPrefix("image/") ? 15 * 1024 * 1024 : 500 * 1024 * 1024) else { throw NativeAPIError.security("사진은 15MB, 영상은 500MB까지 지원합니다. 원본 사진·영상 파일을 선택해 주세요.") }
+              size <= (mime.hasPrefix("image/") ? NativeMediaPolicy.maxImageMiB : NativeMediaPolicy.maxVideoMiB) * 1024 * 1024
+        else { throw NativeAPIError.security("사진은 \(NativeMediaPolicy.maxImageMiB)MB, 영상은 \(NativeMediaPolicy.maxVideoMiB)MB까지 지원합니다. 원본 사진·영상 파일을 선택해 주세요.") }
         let key="\(session.sessionGeneration):\(nativeText(session.context["profile"] as? [String:Any] ?? [:],"id")):\(organizationID.lowercased()):\(purpose):\(targetID.lowercased()):\(fileURL.path):\(size):\(mime)"
         let existing=pendingUploads[key]
         let attachment:NativeMediaAttachment
@@ -187,6 +190,7 @@ struct NativeMediaPicker: View {
     @EnvironmentObject private var session: NativeSession
     @Binding var files: [URL]
     var maximum = 4
+    var onLoadingChange: ((Bool) -> Void)? = nil
     @State private var selected: [PhotosPickerItem] = []
     @State private var loading = false
     @State private var error: String?
@@ -194,6 +198,8 @@ struct NativeMediaPicker: View {
     var body: some View {
         VStack(alignment: .leading) {
             PhotosPicker(selection: $selected, maxSelectionCount: max(1,maximum), matching: .any(of: [.images, .videos])) { Label(loading ? "미디어 준비 중" : "사진·영상 (\(files.count)/\(max(0,maximum)))", systemImage: "photo.on.rectangle") }.disabled(loading || maximum <= 0 || identity.isEmpty)
+            Text("파일당 사진 \(NativeMediaPolicy.maxImageMiB)MB · 영상 \(NativeMediaPolicy.maxVideoMiB)MB 이하")
+                .font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
             if !files.isEmpty { Button("첨부 선택 지우기", role: .destructive) { files.forEach { try? FileManager.default.removeItem(at: $0) }; files = []; selected = [] } }
         }.onChange(of: selected) { _, items in
@@ -219,6 +225,8 @@ struct NativeMediaPicker: View {
         .onChange(of:identity) { _, _ in
             selected=[]; files.forEach { try? FileManager.default.removeItem(at:$0) }; files=[]; loading=false; error=nil
         }
+        .onChange(of:loading) { _, value in onLoadingChange?(value) }
+        .onDisappear { onLoadingChange?(false) }
     }
 }
 

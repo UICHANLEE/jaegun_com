@@ -9,10 +9,10 @@ struct NativeManagementHubView: View {
         List {
             Section(title) {
                 NavigationLink("가입·직책 신청 심사") { NativeApprovalOperationsView() }
-                NavigationLink("조직·임원·부서·권한 위임") { NativeGovernanceView() }
-                NavigationLink("예배·행사·참가자 운영") { NativeEventOperationsView() }
+                if !NativeReleaseScope.coreV1 { NavigationLink("조직·임원·부서·권한 위임") { NativeGovernanceView() } }
+                NavigationLink("일정·모임 관리") { NativeEventOperationsView() }
             }
-            if role == "executive" {
+            if !NativeReleaseScope.coreV1 && role == "executive" {
                 Section("임원 기록") {
                     NavigationLink("범위·연도별 회의록") { NativeExecutiveRecordsView(kind: .minutes) }
                     NavigationLink("회계장부·영수증·결산") { NativeExecutiveRecordsView(kind: .finance) }
@@ -26,9 +26,9 @@ struct NativeManagementHubView: View {
             }
             Section("공동체 도구") {
                 NavigationLink("채널·개인 대화") { NativeCommunityChatHubView() }
-                NavigationLink("화상회의") { NativeMeetingsView() }
-                NavigationLink("교회 라이브·주보") { NativeChurchLiveView() }
+                if !NativeReleaseScope.coreV1 {
                 NavigationLink("성경 도구") { NativeAIDraftView() }
+                }
             }
             Section {
                 Text("조회에는 인증 앱 등록이나 Google 재인증이 필요하지 않습니다. 권한 변경 등 민감한 작업은 버튼 실행 전에 최근 Google 본인 확인이 필요합니다.").font(.footnote).foregroundStyle(.secondary)

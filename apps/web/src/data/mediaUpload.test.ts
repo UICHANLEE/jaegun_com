@@ -18,6 +18,7 @@ const mediaMocks = vi.hoisted(() => {
       error: null,
     })),
     tusStart: vi.fn(),
+    info: vi.fn(async (): Promise<{data: {size:number;contentType:string} | null;error: {code:string} | null}> => ({data:null,error:{code:'NoSuchKey'}})),
     tusAbort: vi.fn(async () => undefined),
   };
   const tus = {
@@ -38,6 +39,7 @@ vi.mock("./supabase", () => ({
         return {
           upload: mediaMocks.calls.upload,
           createSignedUrl: mediaMocks.calls.createSignedUrl,
+          info: mediaMocks.calls.info,
         };
       }),
     },
@@ -125,6 +127,7 @@ describe("direct private media upload", () => {
     mediaMocks.tus.options = null;
     for (const mock of Object.values(mediaMocks.calls)) mock.mockClear();
     mediaMocks.calls.upload.mockResolvedValue({ error: null });
+    mediaMocks.calls.info.mockResolvedValue({data:null,error:{code:'NoSuchKey'}});
     mediaMocks.calls.createSignedUrl.mockImplementation(async (path: string) => ({
       data: { signedUrl: `signed:${path}` },
       error: null,
@@ -135,9 +138,28 @@ describe("direct private media upload", () => {
     });
   });
 
+  it("reconciles an uncertain new-chat upload at the same UUID path without overwriting", async () => {
+    const file=fileOfSize('photo.png','image/png',8);
+    const request=uploadRequest('whisper',{objectId:'0f400000-0000-4000-8000-000000000001'});
+    mediaMocks.calls.upload.mockRejectedValueOnce(new Error('response lost'));
+    await expect(uploadCommunityFile(file,request,()=>{})).rejects.toThrow('response lost');
+    const path=`${ORGANIZATION_ID}/whispers/${TARGET_ID}/0f400000-0000-4000-8000-000000000001.png`;
+    mediaMocks.calls.info.mockResolvedValue({data:{size:8,contentType:'image/png'},error:null});
+    const result=await uploadCommunityFile(file,request,()=>{});
+    expect(result.path).toBe(path);
+    expect(result.path).toContain('/whispers/');
+    expect(mediaMocks.calls.upload).toHaveBeenCalledTimes(1);
+    expect(mediaMocks.calls.createSignedUrl).toHaveBeenCalledWith(path,60);
+  });
+  it("does not accept mismatched existing bytes for a new-chat retry", async () => {
+    mediaMocks.calls.info.mockResolvedValue({data:{size:999,contentType:'image/png'},error:null});
+    await expect(uploadCommunityFile(fileOfSize('photo.png','image/png',8),uploadRequest('whisper',{objectId:'0f400000-0000-4000-8000-000000000002'}),()=>{})).rejects.toThrow('크기·형식');
+    expect(mediaMocks.calls.upload).not.toHaveBeenCalled();
+    expect(mediaMocks.calls.createSignedUrl).not.toHaveBeenCalled();
+  });
   it("accepts supported photos and videos within service limits", () => {
     expect(validateMediaFile(fileOfSize("photo.jpg", "image/jpeg", 15 * 1024 * 1024))).toBeNull();
-    expect(validateMediaFile(fileOfSize("video.mp4", "video/mp4", 500 * 1024 * 1024))).toBeNull();
+    expect(validateMediaFile(fileOfSize("video.mp4", "video/mp4", 25 * 1024 * 1024))).toBeNull();
   });
 
   it("uses canonical UUID fixtures that match the database path contract", () => {
@@ -150,7 +172,7 @@ describe("direct private media upload", () => {
     expect(validateMediaFile(new File([], "empty.jpg", { type: "image/jpeg" }))).toContain("비어 있는");
     expect(validateMediaFile(fileOfSize("photo.png", "image/jpeg", 100))).toContain("확장자");
     expect(validateMediaFile(fileOfSize("photo.png", "image/png", 15 * 1024 * 1024 + 1))).toContain("15MB");
-    expect(validateMediaFile(fileOfSize("video.mov", "video/quicktime", 500 * 1024 * 1024 + 1))).toContain("500MB");
+    expect(validateMediaFile(fileOfSize("video.mov", "video/quicktime", 25 * 1024 * 1024 + 1))).toContain("25MB");
     expect(validateMediaFile(fileOfSize("document.pdf", "application/pdf", 100))).toContain("JPG, PNG");
     expect(await validateMediaSignature(new File([
       Uint8Array.from(FILE_HEADERS["image/png"]).buffer,

@@ -1,5 +1,8 @@
 import SwiftUI
 
+// Product release scope only; never a replacement for server authorization.
+enum NativeReleaseScope { static let coreV1 = true }
+
 func nativeText(_ row: [String: Any], _ key: String, fallback: String = "") -> String {
     row[key] as? String ?? fallback
 }
@@ -32,7 +35,7 @@ private struct NativeCommunityTabWorkspace: View {
     @State private var selectedTab: String
     init(isManager: Bool) {
         self.isManager = isManager
-        _selectedTab = State(initialValue: isManager ? "more" : "home")
+        _selectedTab = State(initialValue: "home")
     }
     var body: some View {
         // A selected-tab switch destroys @State/@StateObject on every hop.
@@ -43,17 +46,18 @@ private struct NativeCommunityTabWorkspace: View {
             Tab("모임", systemImage: "calendar", value: "events") { tabRoot("events") { NativeEventOperationsView() } }
             Tab("게시판", systemImage: "doc.text", value: "posts") { tabRoot("posts") { NativeFeedView() } }
             Tab("채팅", systemImage: "bubble.left", value: "chats") { tabRoot("chats") { NativeCommunityChatHubView() } }
-            Tab("더보기", systemImage: "ellipsis", value: "more") { tabRoot("more") { NativeMoreView(isManager: isManager) } }
-        }.toolbar(.hidden, for: .tabBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                NativeCommunityNavigation(selection: $selectedTab)
-            }.tint(NativePalette.blue)
+            Tab("내 정보", systemImage: "person.crop.circle", value: "more") { tabRoot("more") { NativeMoreView(isManager: isManager) } }
+        }
+        // Let UITabBar own its actual safe area and keyboard transitions. An
+        // inset outside TabView is not reliably propagated to retained stacks.
+        .toolbarBackground(NativePalette.surface, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .tint(NativePalette.blue)
     }
     private func tabRoot<Content: View>(_ id: String, @ViewBuilder content: () -> Content) -> some View {
         NavigationStack {
             content().environment(\.nativeTabActive, selectedTab == id)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { NativeBrandHeader(compact: true) }
                 if isManager {
                     ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink { NativeManagementHubView() } label: {
@@ -62,7 +66,7 @@ private struct NativeCommunityTabWorkspace: View {
                     }
                 }
             }
-        }.toolbar(.hidden, for: .tabBar)
+        }
     }
 }
 
@@ -75,21 +79,24 @@ struct NativeMoreView: View {
                     NavigationLink { NativeManagementHubView() } label: { Label("관리 화면", systemImage: "person.badge.shield.checkmark") }
                 }
             }
-            Section("공동체") {
+            if !NativeReleaseScope.coreV1 { Section("공동체") {
                 NavigationLink { NativeChurchSummaryView() } label: { Label("우리 교회", systemImage: "building.2") }
                 NavigationLink { NativeOfficeHomeView() } label: { Label("임원실·조직도", systemImage: "person.3") }
                 NavigationLink { NativeAILandingView() } label: { Label("AI 도우미", systemImage: "sparkles") }
                 NavigationLink { NativeBibleReaderView() } label: { Label("성경 읽기", systemImage: "book") }
             }
             NativeExecutiveRecordLinks()
+            }
             Section("내 계정") {
                 NavigationLink { NativeProfileView() } label: { Label("내 정보·설정", systemImage: "person.crop.circle") }
+                NavigationLink { NativeChurchSummaryView() } label: { Label("내 소속 교회", systemImage: "building.2") }
+                NativeSignOutButton()
             }
             Section("화면 설정") {
                 NativeAppearancePicker()
                 Text("선택한 화면 모드는 이 기기에만 저장됩니다.").font(.footnote).foregroundStyle(NativePalette.muted)
             }
-        }.listStyle(.insetGrouped).navigationTitle("더보기").nativePageStyle()
+        }.listStyle(.insetGrouped).navigationTitle("내 정보").nativePageStyle()
     }
 }
 
@@ -129,15 +136,15 @@ struct NativeProfileView: View {
                 LabeledContent("이름", value: nativeText(profile, "display_name", fallback: "이름 미설정"))
                 LabeledContent("접속 상태", value: "로그인됨")
             }
-            Section("공동체") {
+            if !NativeReleaseScope.coreV1 { Section("공동체") {
                 NavigationLink("성경 본문 · 오프라인 읽기") { NativeBibleReaderView() }
                 NavigationLink("조직·명단·직책 이력") { NativeGovernanceView() }
                 NavigationLink("예배·행사·현장 운영") { NativeEventOperationsView() }
-                NavigationLink("화상회의") { NativeMeetingsView() }
-                NavigationLink("교회 라이브·주보") { NativeChurchLiveView() }
             }
             NativeExecutiveRecordLinks()
+            }
             Section("계정·안전") {
+                NavigationLink("내 소속 교회") { NativeChurchSummaryView() }
                 NavigationLink("개인정보·알림·차단") { NativeAccountSettingsView() }
                 NavigationLink("내 신고·조치·이의신청") { NativeMyReportsView() }
                 NavigationLink("개인 통독·QT 동의 철회·삭제") { NativeFaithWithdrawalView() }
@@ -145,8 +152,29 @@ struct NativeProfileView: View {
             }
             Section {
                 Button("계정 다시 확인") { Task { await session.restore() } }
-                Button("로그아웃", role: .destructive) { Task { await session.signOut() } }
+                NativeSignOutButton()
             }
         }.navigationTitle("내 정보").nativePageStyle()
+    }
+}
+
+struct NativeSignOutButton: View {
+    @EnvironmentObject private var session: NativeSession
+    @State private var confirming = false
+    var body: some View {
+        Button(role: .destructive) { confirming = true } label: {
+            Label(session.loading ? "로그아웃 중…" : "로그아웃", systemImage: "rectangle.portrait.and.arrow.right")
+                .frame(minHeight: 44)
+        }
+        .disabled(session.loading)
+        .confirmationDialog("로그아웃하시겠어요?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("로그아웃", role: .destructive) { Task { await session.signOut() } }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("이 기기에서 계정을 종료하고 로그인 화면으로 돌아갑니다.")
+        }
+        if let error = session.error, session.signedIn {
+            Text(error).font(.footnote).foregroundStyle(NativePalette.muted)
+        }
     }
 }

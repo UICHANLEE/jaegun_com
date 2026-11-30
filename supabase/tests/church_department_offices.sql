@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, pg_catalog;
 
-select plan(47);
+select plan(48);
 
 select has_table(
   'public',
@@ -834,15 +834,23 @@ select throws_ok(
   'department reads are bounded to current and next service year'
 );
 
-select set_config(
-  'request.jwt.claims',
-  pg_catalog.jsonb_build_object(
-    'sub', 'd4000000-0000-4000-8000-000000000002',
-    'role', 'authenticated',
-    'aal', 'aal1'
-  )::text,
-  true
-);
+reset role;
+insert into auth.identities(provider_id,user_id,identity_data,provider)
+values('department-google-fixture','d4000000-0000-4000-8000-000000000002','{"sub":"department-google-fixture"}','google');
+insert into auth.sessions(id,user_id,created_at,updated_at,aal)
+values('d4000000-0000-4000-8000-000000000090','d4000000-0000-4000-8000-000000000002',statement_timestamp(),statement_timestamp(),'aal2');
+insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
+values(gen_random_uuid(),'d4000000-0000-4000-8000-000000000090',statement_timestamp(),statement_timestamp(),'oauth');
+create function pg_temp.department_google_claims(proof boolean,aal text default 'aal1') returns text language sql as $$
+select jsonb_build_object('sub','d4000000-0000-4000-8000-000000000002','session_id','d4000000-0000-4000-8000-000000000090',
+ 'role','authenticated','is_anonymous',false,'aud','authenticated','aal',aal,
+ 'iat',floor(extract(epoch from statement_timestamp())),'exp',floor(extract(epoch from statement_timestamp()))+3600,
+ 'amr',case when proof then jsonb_build_array(jsonb_build_object('method','oauth','timestamp',
+ (select floor(extract(epoch from updated_at)) from auth.mfa_amr_claims where session_id='d4000000-0000-4000-8000-000000000090' and authentication_method='oauth')))
+ else '[]'::jsonb end)::text;
+$$;
+select set_config('request.jwt.claims',pg_temp.department_google_claims(false),true);
+set local role authenticated;
 
 select throws_ok(
   format(
@@ -860,19 +868,23 @@ select throws_ok(
     'd4000000-0000-4000-8000-000000000006'
   ),
   '42501',
-  'aal2_required:department_office_assignment',
-  'signed AAL1 sessions cannot change department leadership'
+  'recent_google_authentication_required:department_office_assignment',
+  'signed AAL1 sessions without recent Google proof cannot change department leadership'
 );
 
-select set_config(
-  'request.jwt.claims',
-  pg_catalog.jsonb_build_object(
-    'sub', 'd4000000-0000-4000-8000-000000000002',
-    'role', 'authenticated',
-    'aal', 'aal2'
-  )::text,
-  true
-);
+reset role;
+select set_config('request.jwt.claims',pg_temp.department_google_claims(false,'aal2'),true);
+set local role authenticated;
+select throws_ok(
+  format('select public.assign_department_office(%L,%s,''secretary'',%L)',
+    (select d.id from public.church_departments d join public.governance_scopes s on s.id=d.church_scope_id
+     join public.organizations o on o.id=s.organization_id where o.slug='jaegun-bupyeong' and d.department_code='adult'),
+    private.current_service_year(),'d4000000-0000-4000-8000-000000000006'),
+  '42501','recent_google_authentication_required:department_office_assignment',
+  'live AAL2 session without Google proof also cannot change department leadership');
+reset role;
+select set_config('request.jwt.claims',pg_temp.department_google_claims(true),true);
+set local role authenticated;
 
 select lives_ok(
   format(
@@ -889,7 +901,7 @@ select lives_ok(
     private.current_service_year(),
     'd4000000-0000-4000-8000-000000000006'
   ),
-  'signed AAL2 sessions may change department leadership'
+  'live Auth session with Auth-owned recent Google OAuth AMR may change department leadership'
 );
 
 select set_config('request.jwt.claims', '', true);

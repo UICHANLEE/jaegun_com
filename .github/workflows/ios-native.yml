@@ -1,0 +1,58 @@
+name: iOS native tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/ios-native/**"
+      - "scripts/build-ios-native.mjs"
+      - ".github/workflows/ios-native.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/ios-native/**"
+      - "scripts/build-ios-native.mjs"
+      - ".github/workflows/ios-native.yml"
+
+concurrency:
+  group: ios-native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    name: Simulator XCTest
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/ios-native
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project and install CocoaPods dependencies
+        run: xcodegen generate
+      - name: Run XCTest on an available iPhone simulator
+        run: |
+          simulator_id="$(xcrun simctl list devices available --json | jq -er '
+            .devices | to_entries
+            | map(select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-")))
+            | sort_by(.key | split("-")[1:] | map(tonumber)) | reverse
+            | first(.[] | .value[] | select(.name | startswith("iPhone"))) | .udid
+          ')"
+          # Existing HTTP tests inject URLProtocol stubs; never supply a production key.
+          xcodebuild test -workspace JaegunNative.xcworkspace -scheme JaegunNative \
+            -configuration Debug -destination "platform=iOS Simulator,id=$simulator_id" \
+            -derivedDataPath "$RUNNER_TEMP/jaegun-native-build" \
+            -resultBundlePath "$RUNNER_TEMP/jaegun-native-tests.xcresult" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=YES SUPABASE_PUBLIC_KEY=
+      - name: Upload XCTest results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jaegun-native-tests
+          path: ${{ runner.temp }}/jaegun-native-tests.xcresult
+          if-no-files-found: ignore

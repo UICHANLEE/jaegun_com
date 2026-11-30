@@ -19,6 +19,7 @@ import { Brand } from "../components/Brand";
 import { AppearancePicker } from '../components/AppearancePicker';
 import { EmailAccountForm } from "./EmailAuthPages";
 import { SignupScopedOfficePicker } from "./SignupScopedOfficePicker";
+import { CORE_V1 } from '../releaseScope';
 import { validateSignupOfficeRequests, type ScopedMembershipRequestInput, type SignupOfficeOptions, type SignupOfficeRequest } from "../data/signupOfficeRequests";
 import { ApplicationStatusBadge, ErrorBanner, ROLE_LABELS } from "../components/ui";
 import { useAppData } from "../data/AppDataProvider";
@@ -180,7 +181,11 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page auth-page--community-entry">
+      <aside className="auth-entry-art" aria-label="재건 공동체 소개">
+        <div><Brand /><p>교회 소식과 모임을 한곳에서 확인하세요.</p></div>
+        <div className="auth-entry-art__landscape" aria-hidden="true" />
+      </aside>
       <div className="auth-appearance"><AppearancePicker compact /></div>
       <section className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-panel__mobile-brand"><Brand /></div>
@@ -370,7 +375,7 @@ export function OnboardingPage() {
       setLocalError("임원 직책을 하나 이상 선택해 주세요.");
       return;
     }
-    if (mode === "supabase") {
+    if (mode === "supabase" && (!CORE_V1 || officeRequests.length > 0)) {
       try {
         if (!officeOptions) throw new Error("가입 직책 목록을 확인한 뒤 신청해 주세요.");
         validateSignupOfficeRequests(officeRequests, officeOptions);
@@ -520,7 +525,7 @@ export function OnboardingPage() {
             <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="담당자가 확인할 수 있도록 간단히 소개해 주세요." />
             <small className="field__count">{note.length}/300</small>
           </label>
-          <SignupScopedOfficePicker organizationId={organizationId} actorId={actorID} demo={mode === "demo"} disabled={submitting || uncertain} value={officeRequests} onChange={setOfficeRequests} onOptions={setOfficeOptions} />
+          {!CORE_V1 ? <SignupScopedOfficePicker organizationId={organizationId} actorId={actorID} demo={mode === "demo"} disabled={submitting || uncertain} value={officeRequests} onChange={setOfficeRequests} onOptions={setOfficeOptions} /> : null}
           </fieldset>
 
           <div className="onboarding-submit">
@@ -531,7 +536,7 @@ export function OnboardingPage() {
                 {role === "executive" && executiveOfficeCodes.length ? ` · ${executiveOfficeCodes.map((code) => EXECUTIVE_OFFICE_LABELS[code]).join("·")}` : ""}
               </strong>
             </div>
-            <button className="button button--primary" type="submit" disabled={!selectedOrganization || submitting || (mode === "supabase" && !officeOptions)}>
+            <button className="button button--primary" type="submit" disabled={!selectedOrganization || submitting || (mode === "supabase" && !CORE_V1 && !officeOptions)}>
               {submitting ? <CircleNotch className="spin" /> : null} {uncertain ? "같은 신청 결과 확인" : "가입 승인 요청"}
             </button>
           </div>

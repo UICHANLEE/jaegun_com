@@ -35,6 +35,7 @@ const remote = vi.hoisted(() => ({
   updateUser: vi.fn(async () => ({ data: {}, error: null })),
   unsubscribe: vi.fn(),
   directoryError: null as Error | null,
+  directoryDelay: 0,
   from: vi.fn(),
   organizations: [{
     id: "org-19",
@@ -109,10 +110,10 @@ vi.mock("../data/supabase", () => ({
         const request = {
           select: vi.fn(() => request),
           order: vi.fn(() => request),
-          abortSignal: vi.fn(async () => ({
-            data: remote.directoryError ? null : remote.publicOrganizations,
-            error: remote.directoryError,
-          })),
+          abortSignal: vi.fn(async () => {
+            if (remote.directoryDelay) await new Promise((resolve) => setTimeout(resolve, remote.directoryDelay));
+            return { data: remote.directoryError ? null : remote.publicOrganizations, error: remote.directoryError };
+          }),
         };
         return request;
       }
@@ -207,7 +208,8 @@ beforeEach(() => {
   remote.verifyNativeRecovery.mockResolvedValue(Date.now() + 30 * 60 * 1000);
   remote.clearNativeRecovery.mockClear();
   remote.signIn.mockClear();
-  remote.signUp.mockClear();
+  remote.signUp.mockReset();
+  remote.signUp.mockResolvedValue({ data: { session: null }, error: null });
   remote.exchangeCode.mockReset();
   remote.exchangeCode.mockResolvedValue({
     data: { user: null, session: null, redirectType: null },
@@ -219,6 +221,7 @@ beforeEach(() => {
   remote.signOut.mockResolvedValue({ error: null });
   remote.updateUser.mockClear();
   remote.directoryError = null;
+  remote.directoryDelay = 0;
   remote.from.mockClear();
   remote.nativeAppUrlSubscriber = null;
   latestData = null;
@@ -679,12 +682,14 @@ describe("AppDataProvider password recovery trust boundary", () => {
   });
 
   it("rejects token-bearing native links and signs out a callback whose path does not match its PKCE purpose", async () => {
+    remote.nativeRuntime = true;
     remote.exchangeCode.mockResolvedValueOnce({
       data: { user, session, redirectType: "recovery" },
       error: null,
     });
     render(<AppDataProvider><AuthProbe /></AppDataProvider>);
     await waitFor(() => expect(remote.nativeAppUrlSubscriber).not.toBeNull());
+    await waitFor(() => expect(latestData?.requiredConsentDocuments).toHaveLength(2));
 
     await act(async () => {
       remote.nativeAppUrlSubscriber?.(
@@ -701,6 +706,7 @@ describe("AppDataProvider password recovery trust boundary", () => {
         "https://jaegun-com.vercel.app/auth/callback/signup?code=mismatched-purpose-code-1234&sb_flow_id=flow_id_mismatch_1234",
       );
     });
+    expect(remote.exchangeCode).toHaveBeenCalledWith("mismatched-purpose-code-1234", { flowId: "flow_id_mismatch_1234" });
     await waitFor(() => expect(remote.signOut).toHaveBeenCalledWith({ scope: "local" }));
     await waitFor(() => expect(screen.getByTestId("provider-error")).toHaveTextContent(
       "확인 링크의 용도를 확인하지 못했습니다",
@@ -768,6 +774,7 @@ describe("AppDataProvider password recovery trust boundary", () => {
   });
 
   it("keeps signed-out routes mounted while login and signup provider errors are pending", async () => {
+    remote.directoryDelay = 200;
     let resolveSignIn!: (value: { data: { session: null }; error: Error }) => void;
     const pendingSignIn = new Promise<{ data: { session: null }; error: Error }>((resolve) => {
       resolveSignIn = resolve;
@@ -788,6 +795,8 @@ describe("AppDataProvider password recovery trust boundary", () => {
     });
     expect(screen.getByTestId("loading")).toHaveTextContent("false");
 
+    await waitFor(() => expect(latestData?.organizations).toHaveLength(2));
+    await waitFor(() => expect(latestData?.requiredConsentDocuments).toHaveLength(2));
     let resolveSignUp!: (value: { data: { session: null }; error: Error }) => void;
     const pendingSignUp = new Promise<{ data: { session: null }; error: Error }>((resolve) => {
       resolveSignUp = resolve;
@@ -809,6 +818,7 @@ describe("AppDataProvider password recovery trust boundary", () => {
     });
     expect(screen.getByTestId("loading")).toHaveTextContent("false");
 
+    await waitFor(() => expect(remote.signUp).toHaveBeenCalledTimes(1));
     await act(async () => {
       resolveSignUp({ data: { session: null }, error: new Error("Error sending confirmation email") });
       await expect(signupAttempt).rejects.toThrow("Error sending confirmation email");
@@ -863,6 +873,7 @@ describe("AppDataProvider password recovery trust boundary", () => {
     fireEvent.click(screen.getByRole("button", { name: "이메일로 계정 만들기" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("가입 확인 메일을 보낼 수 없습니다");
+    expect((await remote.signUp.mock.results[0].value).error?.message).toBe("Email address not authorized");
     expect(remote.signUp).toHaveBeenCalledWith({
       email: "new@example.com",
       password: "password1234",

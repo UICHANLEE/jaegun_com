@@ -16,6 +16,23 @@
 
 중복 처리용 영수증에는 canonical JSON의 SHA-256 해시, 요청/기록 UUID, 작성 시각만 저장한다. 본문이나 구절 원문은 저장하지 않는다. QT 삭제 후에도 중복 생성 방지를 위해 해시 영수증은 계정 삭제까지 보존하며 계정 삭제 시 자동 제거한다. 본문은 실제 개인 QT 작성 호출에서만 저장하고 숨은 자동 기록을 만들지 않는다.
 
-QT 원본은 **비공개로 저장**한다. 웹에서는 본인이 명시적으로 확인한 경우에만 기존 신고·차단·삭제가 적용되는 교회 게시판으로 사본을 공유한다. SwiftUI 게시판 공유와 독립 아멘 반응은 미지원이다. 별도의 신고 불가능한 공개 피드는 만들지 않는다. 교회/노회별 순위는 명시적 참여 동의 및 최소 집계 인원 정책 전까지 보류한다. 성경 본문을 복제하지 않고 사실적인 책/장 목록만 클라이언트에서 제공한다.
+QT 원본은 **비공개로 저장**한다. 웹·SwiftUI 모두 명시적 공개 확인 후 `share_my_qt`를 호출해 기존 신고·차단·삭제가 적용되는 교회 게시판에 사본을 만든다. 원본 삭제·선택 동의 철회는 이미 공개한 사본을 삭제하지 않으며 게시글 상세에서 별도로 삭제한다. 본문은 [검증한 전자 모듈 배포 근거](faith-bible-source-evidence.md)에 따라 개역한글 KorRV 2.0.1의 장별 파일을 웹·native에 동일 바이트로 포함한다. `/bible` 공개 화면과 native `NativeBibleReaderView`는 개인 기록 동의 없이 오프라인 본문을 읽을 수 있다.
 
 법적 안내는 웹 `/legal/faith/2026-10-14`와 동일 바이트의 native `FaithConsent.md`로 제공한다. 두 클라이언트 모두 SHA-256와 서버 manifest를 검증하고 읽기 동작·선택 체크·명시적 저장 이전에 기능을 활성화하지 않는다. 가입·기존 5종 문서와 이력은 보존한다. 로컬 pgTAP 60건은 트랜잭션 후 롤백하여 검증한다.
+
+## 공동체 집계·명시적 공유 (2026-10-15)
+
+- `get_faith_community(p_organization_id uuid)` → `{server_today,service_year,opted_in,challenge_department_code,revision,notice_version,notice,minimum_group:5,rankings:[{kind,id,name,participants,chapters,average_chapters,rank}]}`. 최신 필수 동의와 정확한 활성 교회 회원권을 확인한다. `kind`는 `church|presbytery|department`. 개인 UUID·이름·QT·읽은 날짜·장 목록은 반환하지 않는다. 현재 서버 한국 연도, 정확한 선택 동의, 해당 연도 집계 옵트인, 유효 회원권과 현재 필수 동의가 모두 있는 계정만 포함한다. 교회/노회 및 **현재 조회자의 정확한 교회 안에서** 직접 선택한 부서별 통독 모임만 집계한다. 각 그룹 참여자가 5명 미만이면 행을 아예 반환하지 않는다. 다른 교회의 같은 부서 코드를 섞거나 해당 교회의 부서 행을 공개하지 않는다. 부서 행 ID는 고정 부서 catalog UUID이며 개인 ID가 아니다. 순위는 1인 평균 읽은 장 수로 계산한다.
+- `set_faith_ranking_participation(p_organization_id uuid,p_service_year int,p_opted_in bool,p_notice_version text,p_expected_revision int,p_expected_actor_id uuid,p_challenge_department_code text)` → `{opted_in,challenge_department_code,revision,service_year}`. 진입·기본 동의·개인 기록 동의는 집계 참여를 의미하지 않는다. 서버가 제공한 별도 안내 `2026-10-15`와 사용자의 명시적 선택을 필요로 한다. `p_challenge_department_code`는 `null|adult|young_adult|teen|elementary`; null이면 교회·노회 집계에만 참여한다. 실제 부서 소속·나이·프로필·직책에서 추론하지 않는 **자기 선택 통독 도전 그룹 메타데이터**이며 회원권·부서 임원·권한을 만들거나 변경하지 않는다. 서버 actor/연도 일치와 revision 검증, actor 단위 잠금, 같은 상태·부서 재시도 멱등성, 감사 기록을 적용한다. 참여 취소는 부서 선택도 null로 지우며 개인 기록 동의 철회는 모든 연도의 설정을 삭제한다. 다음 연도는 기본 미참여·부서 미선택으로 다시 시작한다. 참여 취소는 살아 있는 본인 세션으로 필수/선택 동의 만료나 회원권 종료 후에도 가능하다. 권한·동의 만료는 조회 시 즉시 기여를 제외한다.
+- `share_my_qt(p_organization_id uuid,p_qt_id uuid,p_client_request_id uuid)` → 게시글 UUID. 해당 actor의 원본만 읽고, 동일 트랜잭션에서 `fellowship` 게시판 초안·발행·공유 표식을 만든다. 요청 UUID=공유 게시글 UUID이다. 동일 요청·QT·교회 재시도는 사본을 추가하지 않고, 다른 원본/actor/교회에 재사용하면 거부한다. 게시글 삭제 뒤 재시도해도 복원하지 않는다. 관리자의 개인 원본 조회 경로는 없다.
+- `list_shared_qt(p_organization_id uuid,p_day date=null,p_limit int=25,p_offset int=0)` → `{server_today,day,items:[{id,title,body,created_at,amen_count,reacted_amen}]}`. 기본 날짜는 서버 서울 오늘. 명시적으로 공유된 사본 중 기존 `can_read_post`를 통과한 같은 교회의 발행 글만 날짜별로 반환한다. 페이지 1–50, offset 0–10000. 개인 원본을 자동 조회/공개하지 않는다.
+- `set_post_reaction(p_post_id,p_kind:'amen',p_active,p_expected_actor_id)`는 공통 게시판 RPC이며 actor 일치와 actor·게시글·종류 유일키로 아멘을 처리한다. 원하는 상태 재시도는 카운트를 중복 증가시키지 않는다.
+
+본문 선택→AI 연결은 선택한 구절·출처만 로컬 메모리의 편집 가능한 질문으로 준비한다. 개인 QT·진도는 첨부하지 않으며 AI 화면에서 별도 공급자 안내 확인 및 의도적 제출 전에는 전송하지 않는다.
+
+## 오늘의 연간 통독 목표
+
+웹 `faithTodayPlan`과 SwiftUI `NativeBibleCanon.todayPlan`은 snapshot의 서버 `server_today`만 사용한다. 그 해의 총 일수 D(평년365/윤년366), 서버 날짜의 연중 일수 n에 대해 `floor((n-1)*1189/D)+1 ... floor(n*1189/D)`를 목표로 제공한다. 연중 하루 3~4장, 첫날 1~3장, 마지막 날 1186~1189장이고 1,189장 전체가 중복·누락 없이 한 번씩 포함된다. 기기 시계나 임의 완료 이력으로 계획 날짜를 만들지 않는다. 홈과 상세에 목표·읽음 상태·해당 장 본문 링크를 표시하며, 상세의 명시적 읽음 버튼만 기존 단일 장 RPC를 호출한다. 이전에 체크한 장·원래 완료 날짜·streak 계산을 재생성하거나 자동으로 덮어쓰지 않는다.
+
+
+회귀 소스: `supabase/tests/faith_community.sql`, `apps/web/src/test/faithBible.test.tsx`, `faithCommunity.test.tsx`, `faithPlan.test.ts`, `faith.test.tsx`, `apps/ios-native/Tests/NativeFaithTests.swift`. 이 변경의 통합 시험 실행 결과는 통합 담당자가 별도로 기록한다.

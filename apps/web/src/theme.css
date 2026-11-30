@@ -2,21 +2,21 @@
    override it. Native and web use the same semantic brand palette. */
 :root {
   color-scheme: light;
-  --community-bg: #f7f5ef;
-  --community-surface: #fffefa;
-  --community-elevated: #edf2e9;
-  --community-ink: #20372f;
-  --community-muted: #5f6d65;
-  --community-line: #dce4da;
+  --community-bg: #f7f6f2;
+  --community-surface: #ffffff;
+  --community-elevated: #f0f1f2;
+  --community-ink: #292a2e;
+  --community-muted: #505258;
+  --community-line: #dddee1;
   --community-orange: #fc8401;
-  --community-orange-soft: #fff1e3;
-  --community-orange-ink: #96500b;
+  --community-orange-soft: #fff5db;
+  --community-orange-ink: #9e4c00;
   --community-green: #67b42a;
-  --community-green-soft: #edf6e7;
-  --community-green-ink: #286044;
+  --community-green-soft: #e9f2f8;
+  --community-green-ink: #245f80;
   --community-blue: #0498e1;
-  --community-blue-soft: #e8f5fc;
-  --community-blue-ink: #09668e;
+  --community-blue-soft: #e7f9ff;
+  --community-blue-ink: #206a83;
   --community-on-blue: #ffffff;
   --community-purple-ink: #765399;
   --community-purple-soft: #f0e9f7;
@@ -25,11 +25,11 @@
   --community-focus-soft: #0876b233;
   --community-line-strong: #b8c1ca;
   /* Solid backgrounds with white foregrounds are deliberately not text tokens. */
-  --community-solid-green: #245c46;
-  --community-solid-green-hover: #153f32;
+  --community-solid-green: #245f80;
+  --community-solid-green-hover: #19465e;
   --community-solid-orange: #a65313;
-  --community-official: #153f32;
-  --community-official-deep: #0f3329;
+  --community-official: #19465e;
+  --community-official-deep: #123447;
   --community-on-solid: #ffffff;
   --ink: var(--community-ink);
   --muted: var(--community-muted);
@@ -38,10 +38,10 @@
   --ivory: var(--community-bg);
   --paper: var(--community-surface);
   --white: var(--community-surface);
-  --forest-950: #18332a;
-  --forest-900: #224e3c;
-  --forest-800: #245c46;
-  --forest-700: #286044;
+  --forest-950: #123447;
+  --forest-900: #19465e;
+  --forest-800: #245f80;
+  --forest-700: #245f80;
   --forest-100: var(--community-green-soft);
   --forest-50: var(--community-green-soft);
   --orange-600: var(--community-orange-ink);
@@ -65,17 +65,17 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --community-bg: #101814;
-    --community-surface: #19241f;
-    --community-elevated: #23332b;
-    --community-ink: #f0f5f0;
-    --community-muted: #b5c5ba;
-    --community-line: #3b5043;
+    --community-bg: #171c21;
+    --community-surface: #222a31;
+    --community-elevated: #303b44;
+    --community-ink: #f1f4f6;
+    --community-muted: #c1cbd2;
+    --community-line: #485862;
     --community-line-strong: #6e8877;
     --community-orange-soft: #382b1f;
     --community-orange-ink: #ffba70;
-    --community-green-soft: #233629;
-    --community-green-ink: #a6d889;
+    --community-green-soft: #203743;
+    --community-green-ink: #a5d4ed;
     --community-blue-soft: #1c3240;
     --community-blue-ink: #7ed0fa;
     --community-on-blue: #062436;
@@ -84,9 +84,9 @@
     --community-danger-line: #915552;
     --community-focus: #7ed0fa;
     --community-focus-soft: #7ed0fa40;
-    --forest-950: #f0f5f0;
-    --forest-900: #cde4d5;
-    --forest-800: #afd5be;
+    --forest-950: #f1f4f6;
+    --forest-900: #d4e5ed;
+    --forest-800: #b5d6e7;
     --forest-700: var(--community-green-ink);
     --danger: #ffaaa3;
     --danger-soft: #3b2526;
@@ -98,17 +98,17 @@
 /* Explicit dark uses the same tokens as automatic dark above. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --community-bg: #101814;
-  --community-surface: #19241f;
-  --community-elevated: #23332b;
-  --community-ink: #f0f5f0;
-  --community-muted: #b5c5ba;
-  --community-line: #3b5043;
+  --community-bg: #171c21;
+  --community-surface: #222a31;
+  --community-elevated: #303b44;
+  --community-ink: #f1f4f6;
+  --community-muted: #c1cbd2;
+  --community-line: #485862;
   --community-line-strong: #6e8877;
   --community-orange-soft: #382b1f;
   --community-orange-ink: #ffba70;
-  --community-green-soft: #233629;
-  --community-green-ink: #a6d889;
+  --community-green-soft: #203743;
+  --community-green-ink: #a5d4ed;
   --community-blue-soft: #1c3240;
   --community-blue-ink: #7ed0fa;
   --community-on-blue: #062436;
@@ -117,9 +117,9 @@
   --community-danger-line: #915552;
   --community-focus: #7ed0fa;
   --community-focus-soft: #7ed0fa40;
-  --forest-950: #f0f5f0;
-  --forest-900: #cde4d5;
-  --forest-800: #afd5be;
+  --forest-950: #f1f4f6;
+  --forest-900: #d4e5ed;
+  --forest-800: #b5d6e7;
   --forest-700: var(--community-green-ink);
   --danger: #ffaaa3;
   --danger-soft: #3b2526;
@@ -814,6 +814,43 @@
 :root .auth-page { display:block; }
 :root .auth-panel { min-height:calc(100dvh - 76px); justify-content:flex-start; padding:24px 20px calc(44px + env(safe-area-inset-bottom)); }
 :root .auth-panel__mobile-brand { display:block; }
+:root .auth-page--community-entry { padding: 0; background: var(--community-bg); }
+:root .auth-page--community-entry .auth-panel {
+  min-height: 100dvh;
+  gap: 22px;
+  padding: calc(18px + env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+}
+:root .auth-page--community-entry .auth-panel__inner {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:root .auth-page--community-entry .auth-panel__mobile-brand { min-width: 0; padding-inline-end: 150px; }
+:root .auth-page--community-entry .auth-panel__mobile-brand .brand__name { overflow-wrap: anywhere; }
+.auth-entry-art { display: none; }
+@media (min-width: 1024px) {
+  :root .auth-page--community-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .auth-entry-art {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    min-height: 420px;
+    background: var(--community-green-soft);
+    color: var(--community-ink);
+    border-inline-end: 1px solid var(--community-line);
+  }
+  .auth-entry-art > div:first-child { padding: clamp(32px, 5vw, 80px); }
+  .auth-entry-art p { margin: 28px 0 0; max-width: 18ch; font-size: clamp(1.6rem, 3vw, 3rem); font-weight: 720; line-height: 1.3; }
+  .auth-entry-art__landscape {
+    width: 100%;
+    aspect-ratio: 12 / 5;
+    background: url("/assets/church-retreat-landscape.png") center / cover no-repeat;
+  }
+  :root .auth-page--community-entry .auth-panel { justify-content: flex-start; padding: 76px clamp(26px, 4vw, 72px) 48px; }
+  :root .auth-page--community-entry .auth-panel__mobile-brand { display: none; }
+}
 :root .app-shell--community .bottom-nav a.active { color:var(--community-green-ink); background:var(--community-green-soft); }
 :root .app-shell--community .bottom-nav a.active[href="/app/posts"] { color:var(--community-orange-ink); background:var(--community-orange-soft); }
 :root .app-shell--community .bottom-nav a.active:is([href="/app/events"],[href="/app/chats"]) { color:var(--community-blue-ink); background:var(--community-blue-soft); }

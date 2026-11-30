@@ -1,0 +1,136 @@
+--- a/apps/web/src/data/AppDataProvider.tsx
++++ b/apps/web/src/data/AppDataProvider.tsx
+@@ -625,6 +625,35 @@
+   return Array.isArray(value) ? value.filter((item) => item && typeof item === "object") as Array<Record<string, unknown>> : [];
+ }
+ 
++async function fetchCommunityPosts(limit: number, signal?: AbortSignal) {
++  const data: Array<Record<string, unknown>> = [];
++  if (!supabase) return { data, error: null };
++  while (data.length < limit) {
++    const count = Math.min(500, limit - data.length);
++    const request = supabase.rpc("list_community_posts", { p_limit: count, p_offset: data.length });
++    const result = await (signal ? request.abortSignal(signal) : request);
++    if (result.error) return { data, error: result.error };
++    const rows = rowsOf(result.data); data.push(...rows);
++    if (rows.length < count) break;
++  }
++  return { data, error: null };
++}
++
++async function fetchCommunityComments(postIds: string[], signal?: AbortSignal) {
++  const data: Array<Record<string, unknown>> = [];
++  if (!supabase) return { data, error: null };
++  for (let start = 0; start < postIds.length; start += 500) {
++    for (let offset = 0; ; offset += 1000) {
++      const request = supabase.rpc("list_community_comments", { p_post_ids: postIds.slice(start, start + 500), p_limit: 1000, p_offset: offset });
++      const result = await (signal ? request.abortSignal(signal) : request);
++      if (result.error) return { data, error: result.error };
++      const rows = rowsOf(result.data); data.push(...rows);
++      if (rows.length < 1000) break;
++    }
++  }
++  return { data, error: null };
++}
++
+ const EXECUTIVE_OPERATIONS_PAGE_SIZE = 500;
+ const MEMBERS_PAGE_SIZE = 500;
+ const PROFILE_ID_CHUNK_SIZE = 100;
+@@ -1509,15 +1538,8 @@
+         .from("boards")
+         .select("id, organization_id, slug, name, staff_only_posting")
+         .abortSignal(abortController.signal),
++      fetchCommunityPosts(postLimit, abortController.signal),
+       supabase
+-        .from("posts")
+-        .select("id, organization_id, board_id, author_id, author_label, title, body, status, is_system, is_pinned, published_at, created_at")
+-        .eq("status", "published")
+-        .order("is_pinned", { ascending: false })
+-        .order("published_at", { ascending: false })
+-        .limit(postLimit)
+-        .abortSignal(abortController.signal),
+-      supabase
+         .from("membership_applications")
+         .select("id, organization_id, user_id, requested_role, requested_church_title_code, requested_executive_office_codes, requested_service_year, status, applicant_note, review_reason, created_at, reviewed_at")
+         .eq("status", "pending")
+@@ -1561,7 +1583,7 @@
+         ? supabase.from("post_media").select("id, post_id, storage_path, kind, mime_type, byte_size, alt_text, sort_order").in("post_id", postIds).order("sort_order").abortSignal(abortController.signal)
+         : Promise.resolve({ data: [], error: null }),
+       postIds.length
+-        ? supabase.from("comments").select("id, post_id, author_id, body, status, created_at").in("post_id", postIds).eq("status", "active").order("created_at").abortSignal(abortController.signal)
++        ? fetchCommunityComments(postIds, abortController.signal)
+         : Promise.resolve({ data: [], error: null }),
+       fetchActiveExecutiveOfficeAssignments(serverServiceYear, abortController.signal),
+     ]);
+@@ -1704,7 +1726,7 @@
+             id: String(comment.id),
+             postId: String(row.id),
+             authorId: String(comment.author_id ?? "deleted-user"),
+-            authorName: profileMap.get(String(comment.author_id))?.name ?? "공동체 회원",
++            authorName: comment.author_label ? String(comment.author_label) : profileMap.get(String(comment.author_id))?.name ?? "공동체 회원",
+             body: String(comment.body),
+             createdAt: String(comment.created_at),
+           })),
+@@ -3177,15 +3199,10 @@
+       throw cancelledError;
+     };
+ 
+-    const { data: postData, error: postError } = await supabase
+-      .from("posts")
+-      .select("id, organization_id, board_id, author_id, author_label, title, body, status, is_system, is_pinned, published_at, created_at")
+-      .eq("id", normalizedPostId)
+-      .eq("status", "published")
+-      .maybeSingle();
++    const { data: postData, error: postError } = await supabase.rpc("list_community_posts", { p_post_id: normalizedPostId, p_limit: 1 });
+     if (postError) throw postError;
+     assertRequestCurrent();
+-    const postRow = rowOf(postData);
++    const postRow = rowsOf(postData)[0];
+     if (!postRow) return "not_found";
+ 
+     const [boardResult, mediaResult, commentsResult] = await Promise.all([
+@@ -3199,12 +3216,7 @@
+         .select("id, post_id, storage_path, kind, mime_type, byte_size, alt_text, sort_order")
+         .eq("post_id", normalizedPostId)
+         .order("sort_order"),
+-      supabase
+-        .from("comments")
+-        .select("id, post_id, author_id, body, status, created_at")
+-        .eq("post_id", normalizedPostId)
+-        .eq("status", "active")
+-        .order("created_at"),
++      fetchCommunityComments([normalizedPostId]),
+     ]);
+     const relatedError = [boardResult.error, mediaResult.error, commentsResult.error].find(Boolean);
+     if (relatedError) throw relatedError;
+@@ -3264,7 +3276,7 @@
+         id: String(comment.id),
+         postId: normalizedPostId,
+         authorId: String(comment.author_id ?? "deleted-user"),
+-        authorName: profileMap.get(String(comment.author_id))?.name ?? "공동체 회원",
++        authorName: comment.author_label ? String(comment.author_label) : profileMap.get(String(comment.author_id))?.name ?? "공동체 회원",
+         body: String(comment.body),
+         createdAt: String(comment.created_at),
+       })),
+@@ -3839,8 +3851,7 @@
+       .on("postgres_changes", { event: "*", schema: "public", table: "executive_office_assignments", select: ["id"] }, scheduleAggregateRefresh)
+       .on("postgres_changes", { event: "*", schema: "public", table: "meeting_minutes", select: ["id"] }, scheduleAggregateRefresh)
+       .on("postgres_changes", { event: "*", schema: "public", table: "ledger_entries", select: ["id"] }, scheduleAggregateRefresh)
+-      .on("postgres_changes", { event: "*", schema: "public", table: "posts", select: ["id"] }, scheduleAggregateRefresh)
+-      .on("postgres_changes", { event: "*", schema: "public", table: "comments", select: ["id"] }, scheduleAggregateRefresh)
++      .on("postgres_changes", { event: "*", schema: "public", table: "community_board_changes", select: ["id", "organization_id"] }, scheduleAggregateRefresh)
+       .subscribe();
+     return () => {
+       cancelled = true;
+
+--- a/apps/web/src/test/app-data-provider-account-switch.test.tsx
++++ b/apps/web/src/test/app-data-provider-account-switch.test.tsx
+@@ -133,6 +133,8 @@
+     return builder;
+   };
+   const loadRpcResult = (name: string, args: Record<string, unknown>): Result => {
++    if (name === "list_community_posts") return tableResult("posts");
++    if (name === "list_community_comments") return tableResult("comments");
+     if (name === "get_my_safety_privacy_state") {
+       return { data: safetyPrivacyState(), error: null };
+     }

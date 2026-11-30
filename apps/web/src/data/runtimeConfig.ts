@@ -25,5 +25,7 @@ export function normalizeSupportEmail(value: string | undefined) {
   return candidate;
 }
 
-export const supportEmail = normalizeSupportEmail(import.meta.env.VITE_SUPPORT_EMAIL);
+// The operator-designated public support address; legal consent text is
+// versioned separately and must not be modified in place.
+export const supportEmail = normalizeSupportEmail("chanporation@gmail.com");
 export const isSupportContactConfigured = supportEmail !== null;

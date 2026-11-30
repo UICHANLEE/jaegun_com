@@ -54,9 +54,23 @@ select ok(private.has_native_governance_authority(current_setting('logistics.par
   and not private.can_manage_event_logistics(current_setting('logistics.church_scope')::uuid,'71000000-0000-4000-8000-000000000013'),
   'parent president fixture has parent office authority but is not a church executive or exact-church manager');
 update public.user_consents set accepted=false, withdrawn_at=clock_timestamp() where user_id='71000000-0000-4000-8000-000000000007';
+-- Sensitive logistics writes now require the same server Google proof as event edits.
+select set_config('logistics.proof_time',floor(extract(epoch from statement_timestamp()))::bigint::text,true);
+insert into auth.identities(provider_id,user_id,identity_data,provider)
+select id::text,id,jsonb_build_object('sub',id::text),'google' from auth.users where id in
+ ('71000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000002');
+insert into auth.sessions(id,user_id,created_at,updated_at,aal)
+select id,id,to_timestamp(current_setting('logistics.proof_time')::bigint),to_timestamp(current_setting('logistics.proof_time')::bigint),'aal1' from auth.users where id in
+ ('71000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000002');
+insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
+select gen_random_uuid(),id,to_timestamp(current_setting('logistics.proof_time')::bigint),to_timestamp(current_setting('logistics.proof_time')::bigint),'oauth' from auth.users where id in
+ ('71000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000002');
+create function pg_temp.logistics_claims() returns text language sql as $$
+ select jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'session_id',current_setting('request.jwt.claim.sub'),'role','authenticated','is_anonymous',false,'aud','authenticated','iat',current_setting('logistics.proof_time')::bigint,'exp',current_setting('logistics.proof_time')::bigint+3600,'aal','aal1','amr',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',current_setting('logistics.proof_time')::bigint)))::text
+$$;
 
 select set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',true);
+select set_config('request.jwt.claims',pg_temp.logistics_claims(),true);
 set local role authenticated;
 select lives_ok($$select public.save_event('72000000-0000-4000-8000-000000000001',true,current_setting('logistics.church_scope')::uuid,
   '함께하는 모임',null,null,statement_timestamp()+interval '2 days',statement_timestamp()+interval '2 days 1 hour',5,
@@ -85,9 +99,11 @@ select set_config('logistics.legacy_occurrence',(select id::text from public.eve
 insert into public.event_rsvps(occurrence_id,user_id,response)
 select current_setting('logistics.occurrence')::uuid,id,case when id='71000000-0000-4000-8000-000000000009' then 'maybe' else 'yes' end
 from public.profiles where id::text in ('71000000-0000-4000-8000-000000000003','71000000-0000-4000-8000-000000000004','71000000-0000-4000-8000-000000000008','71000000-0000-4000-8000-000000000009','71000000-0000-4000-8000-000000000010','71000000-0000-4000-8000-000000000011','71000000-0000-4000-8000-000000000012');
+insert into private.event_surveys(occurrence_id,user_id,departure,driver_seats)
+values(current_setting('logistics.occurrence')::uuid,'71000000-0000-4000-8000-000000000003','교회',5);
 
 select set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}',true);
+select set_config('request.jwt.claims',pg_temp.logistics_claims(),true);
 set local role authenticated;
 select is(public.get_event_occurrence(current_setting('logistics.occurrence')::uuid)->>'host_name','명시한 개최자','occurrence read returns explicit host');
 select is(public.get_event_occurrence(current_setting('logistics.occurrence')::uuid)->>'can_manage_logistics','true','active exact-church executive sees logistics permission');
@@ -143,7 +159,7 @@ select set_config('logistics.assignments',(select jsonb_agg(jsonb_build_object('
   from public.profiles where id::text in ('71000000-0000-4000-8000-000000000003','71000000-0000-4000-8000-000000000004','71000000-0000-4000-8000-000000000008','71000000-0000-4000-8000-000000000010','71000000-0000-4000-8000-000000000011')),true);
 reset role;
 select set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}',true);
+select set_config('request.jwt.claims',pg_temp.logistics_claims(),true);
 set local role authenticated;
 select is((public.save_event_logistics(current_setting('logistics.occurrence')::uuid,0,current_setting('logistics.groups')::jsonb,
   current_setting('logistics.vehicles')::jsonb,current_setting('logistics.assignments')::jsonb)->>'revision')::integer,1,'exact-church executive atomically saves valid groups and five-seat vehicle');
@@ -206,7 +222,7 @@ update public.profiles set deactivated_at=clock_timestamp() where id='71000000-0
 select is((select count(*) from private.event_logistics_assignments where user_id='71000000-0000-4000-8000-000000000011'),0::bigint,'deactivated subject cannot retain allocation');
 reset role;
 select set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}',true);
+select set_config('request.jwt.claims',pg_temp.logistics_claims(),true);
 set local role authenticated;
 select is(jsonb_array_length(public.get_event_logistics(current_setting('logistics.occurrence')::uuid)->'participants'),3,'read hides withdrawn, revoked and deactivated participants');
 select throws_ok($$select public.save_event_logistics(current_setting('logistics.occurrence')::uuid,1,current_setting('logistics.groups')::jsonb,
@@ -224,7 +240,7 @@ select is((select count(*) from private.event_logistics_assignments where user_i
 select is((select driver_user_id from private.event_logistics_vehicles where id='73000000-0000-4000-8000-000000000002'),null::uuid,'non-yes response clears unsafe driver reference');
 reset role;
 select set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}',true);
+select set_config('request.jwt.claims',pg_temp.logistics_claims(),true);
 set local role authenticated;
 select ok((public.get_event_logistics(current_setting('logistics.occurrence')::uuid)->>'revision')::integer > current_setting('logistics.current_revision')::integer,'RSVP mutation invalidates manager revision under occurrence lock');
 select ok(not exists(select 1 from jsonb_array_elements(public.get_event_logistics(current_setting('logistics.occurrence')::uuid)->'participants') as item
@@ -245,7 +261,7 @@ delete from auth.users where id='71000000-0000-4000-8000-000000000004';
 select is((select count(*) from private.event_logistics_assignments where user_id='71000000-0000-4000-8000-000000000004'),0::bigint,'account deletion cascades last participant allocation without retaining imported records');
 reset role;
 select set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',true);
+select set_config('request.jwt.claims',pg_temp.logistics_claims(),true);
 set local role authenticated;
 select is(public.get_event_occurrence(current_setting('logistics.legacy_occurrence')::uuid)->'host_name','null'::jsonb,'legacy events without host remain readable');
 reset role;
@@ -266,7 +282,7 @@ reset role;
 update public.user_consents set accepted=false,withdrawn_at=clock_timestamp() where user_id='71000000-0000-4000-8000-000000000002';
 reset role;
 select set_config('request.jwt.claim.sub','71000000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}',true);
+select set_config('request.jwt.claims',pg_temp.logistics_claims(),true);
 set local role authenticated;
 select throws_ok($$select public.get_event_logistics(current_setting('logistics.occurrence')::uuid)$$,'42501','current_required_consents_required','executive access is removed when actor withdraws current consent');
 select throws_ok($$select public.save_event_logistics(current_setting('logistics.occurrence')::uuid,99,'[]','[]','[]')$$,'42501','current_required_consents_required','withdrawn executive cannot mutate plans or bypass consent with stale revision');

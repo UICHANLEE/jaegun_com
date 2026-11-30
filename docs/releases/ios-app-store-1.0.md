@@ -1,5 +1,7 @@
 # iOS App Store 1.0 출시 게이트
 
+> **역사 기록 — 비현행.** 아래 내용은 과거 Capacitor/WebView 앱의 기록이며, 현재 SwiftUI 앱의 구성·출시 상태·실행 명령으로 사용하지 않는다. 과거의 완료 또는 BLOCK 판정도 현재 앱의 증거가 아니다. 현행 안내와 차단 조건은 [SwiftUI iOS 출시 게이트](ios-swiftui-release-gate.md)를 따른다. 원문은 역사적 맥락을 위해 보존한다.
+
 기준일: 2026-09-05
 대상: `apps/web`의 번들 웹 자산을 포함한 Capacitor iOS 앱
 

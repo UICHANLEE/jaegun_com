@@ -60,7 +60,7 @@ describe("event route integration", () => {
     expect(bottomNavigation).not.toBeNull();
     expect(within(bottomNavigation as HTMLElement).getAllByRole("link")).toHaveLength(5);
     expect(within(bottomNavigation as HTMLElement).getByRole("link", { name: "모임" })).toHaveAttribute("href", "/app/events");
-    expect(within(bottomNavigation as HTMLElement).getByRole("link", { name: "더보기" })).toHaveAttribute("href", "/app/more");
+    expect(within(bottomNavigation as HTMLElement).getByRole("link", { name: "내 정보" })).toHaveAttribute("href", "/app/more");
     expect(within(bottomNavigation as HTMLElement).queryByRole("link", { name: /일정/ })).not.toBeInTheDocument();
   }, LAZY_ROUTE_TEST_TIMEOUT_MS);
 

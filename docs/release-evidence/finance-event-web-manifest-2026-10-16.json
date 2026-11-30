@@ -1,0 +1,110 @@
+{
+  "base_commit": "62d1fbb7836f9e74f0573a756fb9318c3be41c2e",
+  "release_scope": "finance-event compatibility; no provider activation; existing navigation retained",
+  "files": [
+    {
+      "path": "apps/web/src/data/AppDataProvider.tsx",
+      "sha256": "23fccd558a33db8b7144f8df6ca613797918850c718ab07a2f4551ec185566b3"
+    },
+    {
+      "path": "apps/web/src/data/seed.ts",
+      "sha256": "5705763dd65957815e98ac937b6a2491386c275bdc06f29489b2aebf90263413"
+    },
+    {
+      "path": "apps/web/src/types/domain.ts",
+      "sha256": "07e111ce44bf2a2d8b69f50f0db0e7030c1f99c60bdd29e975a0f8ad13a3dcce"
+    },
+    {
+      "path": "apps/web/src/pages/ManagerDashboardPage.tsx",
+      "sha256": "a678048ebd06edfe7417ed740af732682ca7b58dc4b4fb4cc5099ca254dddac3"
+    },
+    {
+      "path": "apps/web/src/pages/ExecutiveOperationsPages.tsx",
+      "sha256": "20996255fddd962985f9cf018cb296954ac219f22dbf3fab84187ad1856cdad7"
+    },
+    {
+      "path": "apps/web/src/data/scopedRecords.ts",
+      "sha256": "d4e23e086c5490e95be92387742f86a1bff4c11981df86726c70975f5d57127f"
+    },
+    {
+      "path": "apps/web/src/data/scopedRecordsHooks.ts",
+      "sha256": "7421c24cbd4df6a2e88e2c3df22cb75e01bef17df8055e62e63770d1a0112361"
+    },
+    {
+      "path": "apps/web/src/data/financeSpreadsheet.ts",
+      "sha256": "a63c1fb1ca5c34b0c7dd88dc44e56b790780c098f1d588f4c42df1912afde5e9"
+    },
+    {
+      "path": "apps/web/src/pages/ScopedRecordsPages.tsx",
+      "sha256": "fc4e98c03557aa0ba8fac3a750bed0a237e826deef89d4910b6653050905a291"
+    },
+    {
+      "path": "apps/web/src/pages/ScopedRecordsReceiptReview.tsx",
+      "sha256": "cfd63b5be2db7b60b03c34871ea191ac8e051fe16dc5ee75983c838c055e3e72"
+    },
+    {
+      "path": "apps/web/src/unsavedChanges.ts",
+      "sha256": "8293591f416fe700629c84303e53bb95c21abe16b0deb708ae74d5312a9da6f5"
+    },
+    {
+      "path": "apps/web/src/components/ui.tsx",
+      "sha256": "1741bf9336fc12c8e9944589b850e75b96bbc2c32988f7032c4c67667981684b"
+    },
+    {
+      "path": "apps/web/src/pages/EventPages.tsx",
+      "sha256": "ed4d5059f73b4f8b966b6a1c46112f93d66272154744b0f96523f670e492b338"
+    },
+    {
+      "path": "apps/web/src/pages/EventFieldPanel.tsx",
+      "sha256": "e5e10a87139d923d6320cc5377d7a00ec331ac3ac4853f1c9fb74b977808f7a9"
+    },
+    {
+      "path": "apps/web/src/pages/FinanceEventFees.tsx",
+      "sha256": "2d30dd818d259219d644f2fc27804aa4c65674897e3f81e3d153a578e36849b2"
+    },
+    {
+      "path": "apps/web/src/pages/event-pages.css",
+      "sha256": "a4ed24515930d2575766ab8165d5284c5411d7707914e4bae288e3b64c36ccc8"
+    },
+    {
+      "path": "apps/web/src/data/eventField.ts",
+      "sha256": "fb1ce5ce46f5981b8b1c15a9e8c277a6f2e7a4ccefe1ca3d21a4e1cd228e8ce2"
+    },
+    {
+      "path": "apps/web/src/data/eventFieldSpreadsheet.ts",
+      "sha256": "8941d749971d253557ca68055a1bb59cf7002cb1732a2d785f78a9fea0561039"
+    },
+    {
+      "path": "apps/web/src/eventCalendar.ts",
+      "sha256": "c0918283d6e1b84a6f41552b585766e9db9c85a6dafd2c12896cf0e4638922e2"
+    },
+    {
+      "path": "apps/web/src/pages/ScopedRecordsAccessLinks.tsx",
+      "sha256": "0a037911baa5f0efb6ad7d5d9651eeef3036c1bb8c71d1abbe428a13f2ce96f6"
+    },
+    {
+      "path": "apps/web/package.json",
+      "sha256": "0be983fa7a94f10f9582b31ea1724044c644d4a4773b3184942decef09d391ca"
+    },
+    {
+      "path": "apps/web/package-lock.json",
+      "sha256": "0e64eb5de3cca719f5473c1ad5c6d346753ac4d6eaceafa52b6fb9b91bf3334e"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "sha256": "01511f26b038c143ac0fc0e7c94f690b0a9a7b78fa3f6b681966e4e6fb9dfeaa"
+    },
+    {
+      "path": "apps/web/src/pages/ProfilePages.tsx",
+      "sha256": "335d2f69fde611372e01ec2baa61e923988b2e16fef706fc662e3151932671c9"
+    },
+    {
+      "path": "apps/web/src/pages/ScopedRecordsMinutesAI.tsx",
+      "sha256": "ec3e57ae5ac39154024a2fa4c2c0e2d67acc9b521bfec449ce002fd0076d096f"
+    },
+    {
+      "path": "vercel.json",
+      "sha256": "39b05426833945d844751644c6d61296d4c5561646bad11e1d589eab261b3487"
+    }
+  ]
+}

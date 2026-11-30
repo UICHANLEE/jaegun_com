@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "test:core-v1": "npm run test --prefix apps/web -- src/test/core-v1-release.test.tsx src/test/core-v1-onboarding.test.tsx src/test/event-routing.test.tsx src/test/more-navigation.test.tsx src/test/ai-navigation-auth.test.tsx src/test/chat-draft-preservation.test.tsx src/test/post-detail-lookup.test.tsx src/test/social-login-consent.test.tsx",
     "check:release-rpcs": "node scripts/releases/check-native-rpcs.mjs",
     "test:release-rpcs": "node --test scripts/releases/check-native-rpcs.test.mjs",
     "audit:dependencies": "npm audit --package-lock-only --audit-level=high && npm --prefix apps/web audit --package-lock-only --audit-level=high",
@@ -31,7 +32,7 @@
     "dev": "vite",
     "prebuild": "npm run check:runtime",
     "build:client": "tsc && vite build",
-    "build:vercel": "npm run build:web",
+    "build:vercel": "JAEGUN_VERCEL_BUILD=1 npm run build:web",
     "build": "npm run build:client && node scripts/prepare-sites-build.mjs"
   },
   "dependencies": {
@@ -53,6 +54,6 @@
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.3",
     "typescript": "7.0.2",
-    "vite": "8.1.3"
+    "vite": "8.3.5"
   }
 }

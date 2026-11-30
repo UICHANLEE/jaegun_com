@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertAcceptedConsentVersions,
+  buildSignupConsentMetadata,
   bundledCurrentConsentDocuments,
   classifyRequiredConsentDocuments,
   legalDocumentUrl,
@@ -43,6 +44,7 @@ describe("active legal-consent contract", () => {
     const documents = await validateActiveConsentRows(rows);
     const accepted = acceptedFor(documents);
 
+    expect(documents.every((document) => document.version === "2026-11-23")).toBe(true);
     expect(classifyRequiredConsentDocuments(documents)).toBe("independent-v2");
     expect(documents.map((document) => document.key)).toEqual([
       "privacy_policy",
@@ -52,6 +54,12 @@ describe("active legal-consent contract", () => {
       "community_guidelines",
     ]);
     expect(() => assertAcceptedConsentVersions(documents, accepted)).not.toThrow();
+    expect(buildSignupConsentMetadata(documents, accepted)).toEqual({
+      consent_contract: "required-consents-v2",
+      accepted_required_consents: Object.fromEntries(
+        documents.map(({ key }) => [key, { accepted: true, version: "2026-11-23" }]),
+      ),
+    });
   });
 
   it("recognizes exact immutable historical contracts without mixing versions", async () => {
@@ -61,10 +69,18 @@ describe("active legal-consent contract", () => {
     ]);
 
     expect(classifyRequiredConsentDocuments(documents)).toBe("legacy-v1");
-    const previous = CURRENT_LEGAL_DOCUMENTS.map((document) => rowFor(document.key, "2026-08-30"));
-    expect(classifyRequiredConsentDocuments(await validateActiveConsentRows(previous))).toBe("independent-v2");
-    const mixed = previous.map((row, index) => index === 0 ? rowFor(row.document_key, "2026-10-14") : row);
-    await expect(validateActiveConsentRows(mixed)).rejects.toThrow("구성이 안전한 출시 계약과 일치하지 않습니다");
+    for (const version of ["2026-08-30", "2026-10-14"]) {
+      const previous = CURRENT_LEGAL_DOCUMENTS.map(({ key }) => rowFor(key, version));
+      expect(classifyRequiredConsentDocuments(await validateActiveConsentRows(previous))).toBe("independent-v2");
+      const mixed = previous.map((row, index) => index === 0 ? rowFor(row.document_key, "2026-11-23") : row);
+      await expect(validateActiveConsentRows(mixed)).rejects.toThrow("구성이 안전한 출시 계약과 일치하지 않습니다");
+    }
+  });
+
+  it("rejects stale signup decisions after all five documents switch", () => {
+    const current = bundledCurrentConsentDocuments();
+    const previouslyAccepted = Object.fromEntries(current.map(({ key }) => [key, "2026-10-14"]));
+    expect(() => buildSignupConsentMetadata(current, previouslyAccepted)).toThrow("필수 동의 문서가 변경되었습니다");
   });
 
   it("fails closed for a partial, duplicate, unknown, or extra submitted set", async () => {

@@ -105,7 +105,7 @@ struct NativeOnboardingView: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
-                    NativeSignupOfficeRequestsView(organizationID: churchID, requests: $officeRequests)
+                    if !NativeReleaseScope.coreV1 { NativeSignupOfficeRequestsView(organizationID: churchID, requests: $officeRequests) }
                     Section("신청 메모 · 선택") {
                         TextField("소속 확인에 필요한 내용을 적어 주세요", text: $note, axis: .vertical).lineLimit(3...8)
                         Text("\(note.count)/2000자").font(.caption).foregroundStyle(.secondary)

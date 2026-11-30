@@ -2,7 +2,7 @@ import type { ViewerContext } from '../types/domain';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const state = vi.hoisted(() => ({ viewer: undefined as ViewerContext | undefined }));
+const state = vi.hoisted(() => ({ viewer: undefined as ViewerContext | undefined, organizations: [] }));
 vi.mock('../data/AppDataProvider', () => ({ useAppData: () => state }));
 import { MorePage } from '../pages/MorePage';
 import { mobileNavigationActive } from '../components/AppShell';
@@ -11,11 +11,13 @@ beforeEach(() => { state.viewer = {
   membership: { id: 'test-membership', organizationId: 'church-1', userId: 'test-member', role: 'member', status: 'active', executiveOfficeCodes: [] },
 }; });
 describe('five destination navigation and More', () => {
-  it('preserves community tools and account deletion without management for ordinary members', () => {
+  it('opens only core account and safety tools without management for ordinary members', () => {
     render(<MemoryRouter><MorePage /></MemoryRouter>);
-    expect(screen.getByRole('link', { name: 'AI 도우미' })).toHaveAttribute('href','/app/ai');
+    expect(screen.queryByRole('link', { name: 'AI 도우미' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '계정 삭제' })).toHaveAttribute('href','/app/account');
-    expect(screen.getByRole('link', { name: '임원실·조직도' })).toHaveAttribute('href','/app/organizations');
+    expect(screen.queryByRole('link', { name: '임원실·조직도' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '차단한 사용자' })).toHaveAttribute('href','/app/blocked-users');
+    expect(screen.getByRole('link', { name: '내 신고·이의신청' })).toHaveAttribute('href','/app/reports');
     expect(screen.queryByRole('link', { name: /회의록·변경 이력/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /독립 장부·영수증·결산/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '관리 화면 열기' })).not.toBeInTheDocument();

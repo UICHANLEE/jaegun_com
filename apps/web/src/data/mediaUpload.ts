@@ -3,7 +3,8 @@ import { supabase, supabasePublicKey, supabaseUrl } from "./supabase";
 const LARGE_FILE_THRESHOLD = 6 * 1024 * 1024;
 const MAX_AVATAR_SIZE = 5 * 1024 * 1024;
 const MAX_IMAGE_SIZE = 15 * 1024 * 1024;
-const MAX_VIDEO_SIZE = 500 * 1024 * 1024;
+export const MAX_VIDEO_UPLOAD_MIB = 25;
+const MAX_VIDEO_SIZE = MAX_VIDEO_UPLOAD_MIB * 1024 * 1024;
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -47,6 +48,7 @@ const DIRECTORY_BY_PURPOSE = {
   post: "posts",
   message: "messages",
   channel: "channels",
+  whisper: "whispers",
   organization_hero: "organization",
   application_evidence: "applications",
 } as const;
@@ -55,6 +57,7 @@ export type MediaUploadPurpose =
   | "post"
   | "message"
   | "channel"
+  | "whisper"
   | "organization_hero"
   | "application_evidence"
   | "avatar";
@@ -77,6 +80,8 @@ export interface CommunityMediaUploadRequest {
   /** Required for every purpose except avatar. */
   organizationId?: string;
   signal?: AbortSignal;
+  /** Stable UUID for new-chat upload reconciliation; never allows overwrite. */
+  objectId?: string;
   /**
    * Called before bytes are uploaded so a caller can remove a partially
    * uploaded object even when signing or the following database write fails.
@@ -142,7 +147,10 @@ function mediaDestination(file: File, request: CommunityMediaUploadRequest) {
   }
   const extension = CANONICAL_EXTENSION_BY_MIME[file.type];
   if (!extension) throw new Error("안전한 업로드 파일 형식을 확인할 수 없습니다.");
-  const objectId = crypto.randomUUID();
+  if (request.objectId && (request.purpose !== "whisper" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(request.objectId))) {
+    throw new Error("안전한 첨부 식별자를 확인할 수 없습니다.");
+  }
+  const objectId = request.objectId ?? crypto.randomUUID();
 
   if (request.purpose === "avatar") {
     return {
@@ -176,7 +184,7 @@ export function validateMediaFile(file: File): string | null {
     return file.size <= MAX_IMAGE_SIZE ? null : "사진은 파일당 15MB까지 업로드할 수 있습니다.";
   }
   if (ALLOWED_VIDEO_TYPES.has(file.type)) {
-    return file.size <= MAX_VIDEO_SIZE ? null : "영상은 파일당 500MB까지 업로드할 수 있습니다.";
+    return file.size <= MAX_VIDEO_SIZE ? null : `영상은 파일당 ${MAX_VIDEO_UPLOAD_MIB}MB까지 업로드할 수 있습니다.`;
   }
   return "JPG, PNG, WebP, AVIF, HEIC, HEIF 사진 또는 MP4, MOV, WebM 영상만 업로드할 수 있습니다.";
 }
@@ -294,7 +302,19 @@ export async function uploadCommunityFile(
   const destination = mediaDestination(file, request);
   request.onObjectPathCreated?.(destination.path);
   throwIfAborted(request.signal);
-  await uploadDirectFile(file, destination, onProgress, request.signal);
+  let alreadyUploaded = false;
+  if (request.purpose === "whisper" && request.objectId) {
+    const info = await supabase.storage.from(destination.bucket).info(destination.path);
+    throwIfAborted(request.signal);
+    if (info.data) {
+      if (info.data.size !== file.size || info.data.contentType !== file.type) throw new Error("이전 첨부의 크기·형식이 다릅니다. 전송을 중단했습니다.");
+      alreadyUploaded = true;
+      onProgress(1);
+    } else if (info.error && !["404", "NoSuchKey", "not_found"].includes(String((info.error as {code?:string}).code ?? info.error.statusCode))) {
+      throw info.error;
+    }
+  }
+  if (!alreadyUploaded) await uploadDirectFile(file, destination, onProgress, request.signal);
   throwIfAborted(request.signal);
 
   const previewTtlSeconds = 60;

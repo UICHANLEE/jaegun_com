@@ -21,6 +21,20 @@ test('SQL inventories only validated literal names and actual native calls', () 
   assert.ok(calls.has('list_community_posts')); assert.ok(calls.has('validate_chat_access'));
 });
 
+test('v1 shipping target preserves core and safety RPCs without the unshipped live/meeting dependency', () => {
+  const calls = collectCalls(fileURLToPath(new URL('../../apps/ios-native/project.yml', import.meta.url)));
+  for (const name of ['church_live_command', 'church_live_snapshot', 'meeting_command', 'meeting_snapshot']) {
+    assert.equal(calls.has(name), false, `Deferred RPC still compiled: ${name}`);
+  }
+  for (const name of [
+    'list_community_posts', 'list_community_comments', 'publish_owned_post',
+    'validate_chat_access', 'channel_command', 'channel_snapshot', 'send_message_batch',
+    'list_event_occurrences', 'respond_to_event', 'review_membership_application',
+    'get_my_safety_privacy_state', 'operations_submit_appeal', 'block_user',
+    'withdraw_faith_consent',
+  ]) assert.ok(calls.has(name), `Core or safety RPC disappeared: ${name}`);
+});
+
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'native-rpcs-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -21,7 +21,7 @@ const WIDGET_ICONS = {
 export function HomeWidgetEditor({ layout, onChange, onSave, onCancel, onReset }: HomeWidgetEditorProps) {
   const titleId = useId();
   const minimumId = useId();
-  const hiddenWidgets = HOME_WIDGET_IDS.filter((id) => !layout.includes(id));
+  const hiddenWidgets = HOME_WIDGET_IDS.filter((id) => id !== 'faith' && !layout.includes(id));
 
   function moveWidget(index: number, direction: -1 | 1) {
     const target = index + direction;

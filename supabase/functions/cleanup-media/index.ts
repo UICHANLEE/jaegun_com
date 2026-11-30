@@ -3,7 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 import {
   parsePushWorkerRequest,
   PushValidationError,
-  secretsEqual,
 } from "../_shared/push-security.ts";
 import {
   isMediaCleanupItem,
@@ -14,17 +13,15 @@ import {
 type RuntimeConfig = {
   supabaseUrl: string;
   serviceRoleKey: string;
-  workerSecret: string;
 };
 
 function loadConfig(): RuntimeConfig {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() ?? "";
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ?? "";
-  const workerSecret = Deno.env.get("MEDIA_CLEANUP_WORKER_SECRET")?.trim() ?? "";
-  if (!supabaseUrl || !serviceRoleKey || workerSecret.length < 32 || workerSecret.length > 256) {
+  if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("invalid_runtime_configuration");
   }
-  return { supabaseUrl, serviceRoleKey, workerSecret };
+  return { supabaseUrl, serviceRoleKey };
 }
 
 function response(body: Record<string, unknown>, status: number): Response {
@@ -40,7 +37,10 @@ function response(body: Record<string, unknown>, status: number): Response {
 }
 
 function bearerSecret(request: Request): string {
-  const match = /^Bearer ([A-Za-z0-9._~-]{32,256})$/.exec(request.headers.get("authorization") ?? "");
+  // The gateway independently verifies the Authorization JWT. This dedicated
+  // server-only header supplies the second credential; never use a user JWT
+  // or the public anon key itself as permission to run cleanup.
+  const match = /^([A-Za-z0-9._~-]{32,256})$/.exec(request.headers.get("x-jaegun-worker-secret") ?? "");
   return match?.[1] ?? "";
 }
 
@@ -65,9 +65,21 @@ Deno.serve(async (request: Request): Promise<Response> => {
   } catch {
     return response({ error: "service_unavailable" }, 503);
   }
-  if (!await secretsEqual(config.workerSecret, bearerSecret(request))) {
+  const candidate = bearerSecret(request);
+  if (!candidate) {
     return response({ error: "invalid_worker_credentials" }, 401);
   }
+
+  const client = createClient(config.supabaseUrl, config.serviceRoleKey, {
+    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
+  });
+  // Only a digest travels to the service-only RPC. The actual worker key is
+  // generated and retained in server Vault, never downloaded to this machine.
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(candidate))))
+    .map(value => value.toString(16).padStart(2, "0")).join("");
+  const authorized = await client.rpc("service_authorize_media_cleanup", { p_digest: digest });
+  if (authorized.error) return response({ error: "worker_authorization_unavailable" }, 503);
+  if (authorized.data !== true) return response({ error: "invalid_worker_credentials" }, 401);
 
   let limit: number;
   try {
@@ -77,9 +89,6 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return response({ error: "invalid_request" }, 400);
   }
 
-  const client = createClient(config.supabaseUrl, config.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
   const { data, error } = await client.rpc("service_claim_media_cleanup_items", { p_limit: limit });
   if (error || !Array.isArray(data) || data.some((row) => !isMediaCleanupItem(row))) {
     return response({ error: "claim_failed" }, 503);
@@ -116,7 +125,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
   });
 
   return response(
-    { ok: totals.completionErrors === 0, claimed: items.length, ...totals },
-    totals.completionErrors ? 503 : 200,
+    { ok: totals.completionErrors === 0 && totals.failed === 0, claimed: items.length, ...totals },
+    totals.completionErrors || totals.failed ? 503 : 200,
   );
 });

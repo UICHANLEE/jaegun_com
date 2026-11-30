@@ -54,6 +54,16 @@ final class NativeRichChatTests: XCTestCase {
         XCTAssertEqual(subscription["table"] as? String,"channel_change_events")
         XCTAssertEqual(subscription["filter"] as? String,"channel_id=eq.channel")
     }
+    @MainActor func testChannelReadDoesNotWriteAgainForAcknowledgedRealtimeSnapshot() {
+        let sequence: Int64 = 4_294_967_300
+        let latest = ["seq": NSNumber(value: sequence)]
+        XCTAssertEqual(
+            NativeRichChatModel.channelReadAdvance(latestMessage: latest, channel: ["lastReadSeq": NSNumber(value: sequence - 1)]),
+            sequence
+        )
+        XCTAssertNil(NativeRichChatModel.channelReadAdvance(latestMessage: latest, channel: ["lastReadSeq": NSNumber(value: sequence)]))
+        XCTAssertNil(NativeRichChatModel.channelReadAdvance(latestMessage: latest, channel: ["lastReadSeq": NSNumber(value: sequence + 1)]))
+    }
     @MainActor private func makeSession() -> NativeSession {
         let session=NativeSession(); session.signedIn=true; session.consentRequired=false
         session.context=["profile":["id":actor],"membership":["organization_id":church,"status":"active"]]

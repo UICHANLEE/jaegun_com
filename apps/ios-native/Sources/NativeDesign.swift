@@ -34,15 +34,15 @@ enum NativePalette {
             return UIColor(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
         })
     }
-    static let canvas = token(0xf7f5ef, 0x101814)
-    static let surface = token(0xfffefa, 0x19241f)
-    static let ink = token(0x20372f, 0xf0f5f0)
-    static let muted = token(0x5f6d65, 0xb5c5ba)
-    static let line = token(0xdce4da, 0x3b5043)
-    static let forest = token(0x286044, 0xa6d889)
-    static let solidGreen = token(0x245c46, 0x245c46)
-    static let orange = token(0x96500b, 0xffba70)
-    static let blue = token(0x09668e, 0x7ed0fa)
+    static let canvas = token(0xf7f6f2, 0x171c21)
+    static let surface = token(0xffffff, 0x222a31)
+    static let ink = token(0x292a2e, 0xf1f4f6)
+    static let muted = token(0x505258, 0xc1cbd2)
+    static let line = token(0xdddee1, 0x485862)
+    static let forest = token(0x245f80, 0xa5d4ed)
+    static let solidGreen = token(0x245f80, 0x245f80)
+    static let orange = token(0x9e4c00, 0xffba70)
+    static let blue = token(0x206a83, 0x7ed0fa)
     static let noticeAccent = token(0xfc8401, 0xfc8401)
     static let leafAccent = token(0x67b42a, 0x67b42a)
     static let skyAccent = token(0x0498e1, 0x0498e1)
@@ -50,16 +50,20 @@ enum NativePalette {
 
 struct NativeBrandHeader: View {
     var compact = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         HStack(spacing: 10) {
             Image("JaegunBrandMark").renderingMode(.original).resizable().scaledToFit()
                 .frame(width: compact ? 25 : 30, height: compact ? 32 : 40)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+            if !compact || !dynamicTypeSize.isAccessibilitySize {
+              VStack(alignment: .leading, spacing: 3) {
                 Text("재건 공동체").font(compact ? .headline : .title3.bold()).foregroundStyle(NativePalette.ink)
+                    .lineLimit(compact ? 1 : nil)
+              }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 6).accessibilityElement(children: .ignore).accessibilityLabel("재건 공동체")
         .overlay(alignment: .bottomLeading) {
             HStack(spacing: 3) {
                 Capsule().fill(NativePalette.noticeAccent)
@@ -132,6 +136,8 @@ struct NativeConsentRow: View {
 private struct NativePageStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.scrollContentBackground(.hidden).background(NativePalette.canvas)
+            .safeAreaPadding(.bottom, 12)
+            .scrollDismissesKeyboard(.interactively)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(NativePalette.surface, for: .navigationBar)
     }

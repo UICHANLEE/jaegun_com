@@ -35,12 +35,14 @@ select id::text,id,jsonb_build_object('sub',id::text),'google' from auth.users w
 insert into auth.sessions(id,user_id,created_at,updated_at,aal)
 select id,id,statement_timestamp(),statement_timestamp(),'aal1' from auth.users where id::text like '94000000-%';
 insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
-select gen_random_uuid(),id,statement_timestamp(),statement_timestamp(),'oauth' from auth.users where id::text like '94000000-%';
+select gen_random_uuid(),id,transaction_timestamp(),transaction_timestamp(),'oauth' from auth.users where id::text like '94000000-%';
 create function pg_temp.finance_actor(a uuid,proof boolean default true) returns void language plpgsql as $$
-declare n bigint:=floor(extract(epoch from statement_timestamp()));
+declare
+ n bigint:=floor(extract(epoch from statement_timestamp()));
+ oauth_at bigint:=floor(extract(epoch from transaction_timestamp()));
 begin
  perform set_config('request.jwt.claim.sub',a::text,true);
- perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'session_id',a,'role','authenticated','aud','authenticated','is_anonymous',false,'iat',n,'exp',n+3600,'aal','aal1','amr',case when proof then jsonb_build_array(jsonb_build_object('method','oauth','timestamp',n)) else '[]'::jsonb end)::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'session_id',a,'role','authenticated','aud','authenticated','is_anonymous',false,'iat',n,'exp',n+3600,'aal','aal1','amr',case when proof then jsonb_build_array(jsonb_build_object('method','oauth','timestamp',oauth_at)) else '[]'::jsonb end)::text,true);
 end $$;
 select pg_temp.finance_actor('94000000-0000-4000-8000-000000000003');
 set local role authenticated;

@@ -64,6 +64,7 @@ struct NativeCommunityChatHubView: View {
                 Picker("대화 종류", selection: $section) {
                     ForEach(NativeChatSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
+                if !NativeReleaseScope.coreV1 && section == .direct { NavigationLink("채팅 참여") { NativeWhisperLobbyView() } }
                 Button { if section == .channels { creating = true } else { starting = true } } label: {
                     Label(section == .channels ? (channelDraft.frozenPayload == nil ? "채널·소모임 만들기" : "채널 생성 결과 확인") : "1:1 대화 시작", systemImage: "square.and.pencil")
                 }.frame(minHeight: 44).disabled(identity.isEmpty)
@@ -391,11 +392,12 @@ struct NativeGatheringRSVPView: View {
                     }
                 }
             }
-            Section {
+            if !NativeReleaseScope.coreV1 { Section {
                 NavigationLink("설문·배정·QR·현장 운영") { NativeEventFieldView(occurrenceID: occurrenceID) }
             }
             if UUID(uuidString: nativeText(occurrence,"event_id")) != nil, UUID(uuidString: nativeText(occurrence,"scope_id")) != nil {
                 NativeExecutiveRecordLinks(eventID: nativeText(occurrence,"event_id"), scopeID: nativeText(occurrence,"scope_id"))
+            }
             }
         }.navigationTitle("참석 응답").navigationBarTitleDisplayMode(.inline)
             .onAppear { waitlistPosition = (occurrence["waitlist_position"] as? NSNumber)?.intValue }

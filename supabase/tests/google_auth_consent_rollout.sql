@@ -20,8 +20,11 @@ select is((select count(*) from public.consent_documents d join (values
   ('community_guidelines','/legal/community/2026-10-14','42399002842b5d3fb7d19c15ae4721deab99401d42790722f4825d9092bcd8a6')
   ) e(document_key,document_url,content_sha256)
   on e.document_key=d.document_key and e.document_url=d.document_url and e.content_sha256=d.content_sha256
-  where d.version='2026-10-14' and d.locale='ko-KR' and d.required and d.retired_at is null),
-  5::bigint, 'new version URLs and hashes match exact contract');
+  where d.version='2026-10-14' and d.locale='ko-KR' and d.required
+    and d.retired_at = (select min(published_at) from public.consent_documents where version = '2026-11-23')),
+  5::bigint, 'prior contract retains the exact URLs and hashes and retires at activation');
+select ok(private.has_exact_current_consent_contract(), 'the Apple-capable contract is active and exact');
+select is(private.faith_document_manifest()->>'version', '2026-10-14', 'optional private faith consent is unchanged');
 
 create temporary table consent_signup_fixtures (case_name text primary key, user_id uuid, provider text, metadata jsonb);
 insert into consent_signup_fixtures
@@ -32,20 +35,22 @@ select 'valid-email','01410000-0000-4000-8000-000000000001'::uuid,'email',
 insert into consent_signup_fixtures
 select 'oauth-spoof','01410000-0000-4000-8000-000000000002','google',metadata from consent_signup_fixtures where case_name='valid-email';
 insert into consent_signup_fixtures
+select 'apple-spoof','01410000-0000-4000-8000-000000000009','apple',metadata from consent_signup_fixtures where case_name='valid-email';
+insert into consent_signup_fixtures
 select 'missing','01410000-0000-4000-8000-000000000003','email',
-  pg_catalog.jsonb_set(metadata,'{accepted_required_consents}',(metadata->'accepted_required_consents')-'privacy_policy')
+  pg_catalog.jsonb_set(metadata,'{accepted_required_consents}',(metadata->'accepted_required_consents')-'terms_of_service')
   from consent_signup_fixtures where case_name='valid-email';
 insert into consent_signup_fixtures
 select 'false','01410000-0000-4000-8000-000000000004','email',
-  pg_catalog.jsonb_set(metadata,'{accepted_required_consents,privacy_policy,accepted}','false')
+  pg_catalog.jsonb_set(metadata,'{accepted_required_consents,terms_of_service,accepted}','false')
   from consent_signup_fixtures where case_name='valid-email';
 insert into consent_signup_fixtures
 select 'unknown','01410000-0000-4000-8000-000000000005','email',
-  pg_catalog.jsonb_set(metadata,'{accepted_required_consents,unknown}','{"accepted":true,"version":"2026-10-14"}')
+  pg_catalog.jsonb_set(metadata,'{accepted_required_consents,unknown}','{"accepted":true,"version":"2026-11-23"}')
   from consent_signup_fixtures where case_name='valid-email';
 insert into consent_signup_fixtures
 select 'old-version','01410000-0000-4000-8000-000000000006','email',
-  pg_catalog.jsonb_set(metadata,'{accepted_required_consents,privacy_policy,version}','"2026-08-30"')
+  pg_catalog.jsonb_set(metadata,'{accepted_required_consents,privacy_policy,version}','"2026-10-14"')
   from consent_signup_fixtures where case_name='valid-email';
 insert into consent_signup_fixtures
 select 'wrong-type','01410000-0000-4000-8000-000000000007','email',
@@ -56,11 +61,12 @@ select 'extra-nested','01410000-0000-4000-8000-000000000008','email',
   pg_catalog.jsonb_set(metadata,'{accepted_required_consents,privacy_policy,unknown}','true')
   from consent_signup_fixtures where case_name='valid-email';
 insert into auth.users (id,email,raw_app_meta_data,raw_user_meta_data)
-select user_id,case_name||'@consent-regression.invalid',pg_catalog.jsonb_build_object('provider',provider),metadata
+select user_id,case_name||'@consent-regression.invalid',
+  pg_catalog.jsonb_build_object('provider',provider,'providers',pg_catalog.jsonb_build_array(provider)),metadata
 from consent_signup_fixtures;
 
 select is((select count(*) from public.user_consents where user_id='01410000-0000-4000-8000-000000000001'
-  and accepted and document_version='2026-10-14' and source='signup_metadata'),5::bigint,
+  and accepted and document_version='2026-11-23' and source='signup_metadata'),5::bigint,
   'valid email signup atomically records all five');
 select ok(private.has_current_required_consents('01410000-0000-4000-8000-000000000001'),
   'valid email current consent gate passes');
@@ -77,21 +83,51 @@ select ok(not pg_catalog.has_function_privilege('anon','public.save_my_privacy_p
 select pg_catalog.set_config('request.jwt.claims','{"sub":"01410000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select throws_ok($$select private.require_current_consent_actor()$$,'42501',null,
   'OAuth spoof cannot pass protected actor guard');
-select throws_ok($$select public.save_my_privacy_preferences_v2('{"privacy_policy":"2026-10-14"}',false,false,false,false)$$,
+select throws_ok($$select public.save_my_privacy_preferences_v2('{"privacy_policy":"2026-11-23"}',false,false,false,false)$$,
   '23514','current_required_consents_mismatch','incomplete RPC acceptance rejects');
 select public.save_my_privacy_preferences_v2(
-  '{"privacy_policy":"2026-10-14","sensitive_information":"2026-10-14","overseas_transfer":"2026-10-14","terms_of_service":"2026-10-14","community_guidelines":"2026-10-14"}',
+  '{"privacy_policy":"2026-11-23","sensitive_information":"2026-11-23","overseas_transfer":"2026-11-23","terms_of_service":"2026-11-23","community_guidelines":"2026-11-23"}',
   false,false,false,false);
 select ok(private.has_current_required_consents('01410000-0000-4000-8000-000000000002'),
   'OAuth records consent only through explicit authenticated RPC');
 select throws_ok($$select public.update_my_display_name(E'bad\nname')$$,'23514','invalid_display_name',
   'self-service display name rejects control characters');
+
+-- Earlier consent does not open the new gate. Apple has no distinct bypass.
+insert into auth.identities (provider_id, user_id, identity_data, provider)
+values ('apple-consent-regression', '01410000-0000-4000-8000-000000000009',
+  '{"sub":"apple-consent-regression"}', 'apple');
+insert into public.user_consents (user_id, document_key, document_version, accepted, source)
+select '01410000-0000-4000-8000-000000000009', document_key, version, true, 'admin_migration'
+from public.consent_documents where version = '2026-10-14';
+select pg_catalog.set_config('request.jwt.claims','{"sub":"01410000-0000-4000-8000-000000000009","role":"authenticated"}',true);
+set local role authenticated;
+select is((public.get_my_safety_privacy_state()->>'consent_gate_open')::boolean, false,
+  'Apple login with only the previous five decisions still starts with a closed gate');
+select throws_ok($$select public.save_my_privacy_preferences_v2(
+  '{"privacy_policy":"2026-11-23","sensitive_information":"2026-11-23","overseas_transfer":"2026-11-23","community_guidelines":"2026-11-23"}',
+  false,false,false,false)$$,'23514','current_required_consents_mismatch',
+  'Apple cannot skip the age-attesting terms');
+select is((public.save_my_privacy_preferences_v2(
+  '{"privacy_policy":"2026-11-23","sensitive_information":"2026-11-23","overseas_transfer":"2026-11-23","terms_of_service":"2026-11-23","community_guidelines":"2026-11-23"}',
+  false,false,false,false)->>'consent_gate_open')::boolean, false,
+  'explicit Apple consent without server-side token custody cannot open the gate');
+select throws_ok($$select public.get_my_context()$$, '42501', 'current_required_consents_required',
+  'an Apple session without token custody cannot read protected context');
+reset role;
+insert into private.apple_authorizations (user_id, encrypted_refresh_token)
+values ('01410000-0000-4000-8000-000000000009', repeat('a', 39));
+set local role authenticated;
+select is((public.get_my_safety_privacy_state()->>'consent_gate_open')::boolean, true,
+  'Apple opens the gate after explicit current consent and server-side token custody');
+reset role;
+
 update public.consent_documents set content_sha256=repeat('0',64)
-where document_key='privacy_policy' and version='2026-10-14';
+where document_key='privacy_policy' and version='2026-11-23';
 select ok(not private.has_current_required_consents('01410000-0000-4000-8000-000000000001'),
   'hash drift fails closed even with valid five acceptance records');
 select throws_ok($$select public.save_my_privacy_preferences_v2(
-  '{"privacy_policy":"2026-10-14","sensitive_information":"2026-10-14","overseas_transfer":"2026-10-14","terms_of_service":"2026-10-14","community_guidelines":"2026-10-14"}',
+  '{"privacy_policy":"2026-11-23","sensitive_information":"2026-11-23","overseas_transfer":"2026-11-23","terms_of_service":"2026-11-23","community_guidelines":"2026-11-23"}',
   false,false,false,false)$$,'23514','current_required_consents_mismatch',
   'hash drift prevents recording new consent');
 select * from finish();

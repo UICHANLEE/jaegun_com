@@ -1,6 +1,8 @@
 -- Exact-scope executive records; church legacy records are retained and imported.
 -- Freeze legacy writes while taking the transactional copy; fail rather than
 -- silently importing an incomplete organization mapping.
+-- Match the transaction used for the original cutover on clean CLI replay.
+begin;
 lock table public.meeting_minutes,public.ledger_entries in share row exclusive mode;
 create table private.scoped_records (
  id uuid primary key, kind text not null check(kind in ('minutes','finance')),
@@ -455,3 +457,4 @@ begin
 end $$;
 revoke all on function public.abandon_unattached_finance_receipt(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.abandon_unattached_finance_receipt(uuid,uuid) to authenticated;
+commit;

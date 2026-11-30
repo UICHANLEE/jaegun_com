@@ -17,7 +17,7 @@ import {
   Sparkle,
   type Icon,
 } from "@phosphor-icons/react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { resolveAppBranch, type AppBranch } from "./access";
 import { Brand } from "./Brand";
 import { AppearancePicker } from './AppearancePicker';
@@ -27,6 +27,7 @@ import { ServiceErrorNotice } from "./ServiceErrorNotice";
 import "./community-navigation.css";
 import "./mobile-layout.css";
 import { useMobileViewport } from "./useMobileViewport";
+import { CORE_V1 } from '../releaseScope';
 
 interface ManagerNavItem {
   to: string;
@@ -71,6 +72,15 @@ function navigationItemsFor(
   hasDepartmentOfficerAccess: boolean,
   compact: boolean,
 ) {
+  if (CORE_V1) return [
+    { to: '/manage/home', label: branch === 'minister' ? '사역자 관리' : '관리 홈', icon: Gauge, end: true },
+    ...(branch === 'governance_delegate' ? [] : [
+      { to: '/manage/approvals', label: '가입 승인', icon: UserCheck },
+      { to: '/manage/members', label: '회원', icon: UsersThree },
+    ]),
+    { to: '/app/home', label: '공동체', icon: House },
+    { to: '/app/more', label: '내 정보', icon: UserCircle },
+  ];
   const departmentItem: ManagerNavItem = { to: "/manage/departments", label: "부서 임원", icon: Briefcase };
   if (branch === "platform_admin") {
     if (!hasDepartmentOfficerAccess) return PLATFORM_NAV_ITEMS;
@@ -119,7 +129,8 @@ function ManagerNavigation({ className, label, branch, hasGovernanceAccess, hasD
 }
 
 export function ManagerShell() {
-  useMobileViewport();
+  const location = useLocation();
+  useMobileViewport(location.pathname);
   const { viewer, notifications, organizations, mode } = useAppData();
   const branch = resolveAppBranch(viewer);
   const membership = viewer?.membership;
@@ -157,7 +168,7 @@ export function ManagerShell() {
         <ManagerNavigation className="desktop-nav manager-desktop-nav" label={`${roleLabel} 주요 메뉴`} branch={branch} hasGovernanceAccess={hasGovernanceAccess} hasDepartmentOfficerAccess={hasDepartmentOfficerAccess} />
         <nav className="community-shortcuts" aria-label="공동체 도구">
           <NavLink to="/app/chats/channels"><UsersThree /> 소모임·채널</NavLink>
-          <NavLink to="/app/ai"><Sparkle /> 공동체 AI</NavLink>
+          {!CORE_V1 ? <NavLink to="/app/ai"><Sparkle /> 공동체 AI</NavLink> : null}
         </nav>
         <NavLink className="manager-community-switch manager-community-switch--sidebar" to="/app/home">
           <House weight="fill" />
@@ -206,7 +217,7 @@ export function ManagerShell() {
         <nav className="manager-community-tools" aria-label="공동체 바로가기">
           <NavLink to="/app/chats/channels"><UsersThree /> 소모임·채널</NavLink>
           <NavLink to="/app/events">모임 일정</NavLink>
-          <NavLink to="/app/ai"><Sparkle /> 공동체 AI</NavLink>
+          {!CORE_V1 ? <NavLink to="/app/ai"><Sparkle /> 공동체 AI</NavLink> : null}
         </nav>
         <main id="community-main" className="app-main manager-main" tabIndex={-1}>
           <Outlet />

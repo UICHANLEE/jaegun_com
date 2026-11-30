@@ -290,6 +290,9 @@ export function verifiedTokenHasAal2(token: string, verifiedUserId: string): boo
  * AMR belongs to this token's session/subject; refreshing a token or signing in
  * on a different device does not update this session's OAuth authentication.
  * Linked providers come from that same auth.getUser response, never the body.
+ * OAuth AMR names no provider. Self-deletion accepts either Google or Apple,
+ * so every linked social provider must be one of those two. Management uses
+ * a separate Google-only database check and does not share this policy.
  */
 export function verifiedTokenHasFreshSocialAuthentication(
   token: string,
@@ -297,7 +300,10 @@ export function verifiedTokenHasFreshSocialAuthentication(
   verifiedProviders: readonly string[],
   nowSeconds: number = Math.floor(Date.now() / 1000),
 ): boolean {
-  if (!verifiedProviders.includes("google")) {
+  if (
+    !verifiedProviders.some((provider) => provider === "google" || provider === "apple") ||
+    verifiedProviders.some((provider) => !["email", "google", "apple"].includes(provider))
+  ) {
     return false;
   }
   try {

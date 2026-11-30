@@ -89,6 +89,7 @@ import {
 } from "./socialAuth";
 
 const DEMO_STORAGE_KEY = "jaegun-community-demo-v4";
+const POST_PAGE_SIZE = 30;
 
 
 interface PendingMessageBatch {
@@ -640,13 +641,12 @@ function rowsOf(value: unknown): Array<Record<string, unknown>> {
   return Array.isArray(value) ? value.filter((item) => item && typeof item === "object") as Array<Record<string, unknown>> : [];
 }
 
-async function fetchCommunityPosts(limit: number, signal?: AbortSignal) {
+async function fetchCommunityPosts(limit: number, offset: number, signal: AbortSignal) {
   const data: Array<Record<string, unknown>> = [];
   if (!supabase) return { data, error: null };
   while (data.length < limit) {
     const count = Math.min(500, limit - data.length);
-    const request = supabase.rpc("list_community_posts", { p_limit: count, p_offset: data.length });
-    const result = await (signal ? request.abortSignal(signal) : request);
+    const result = await supabase.rpc("list_community_posts", { p_limit: count, p_offset: offset + data.length }).abortSignal(signal);
     if (result.error) return { data, error: result.error };
     const rows = rowsOf(result.data); data.push(...rows);
     if (rows.length < count) break;
@@ -667,6 +667,32 @@ async function fetchCommunityComments(postIds: string[], signal?: AbortSignal) {
     }
   }
   return { data, error: null };
+}
+
+async function fetchCommunityPostRelations(postRows: Record<string, unknown>[], signal?: AbortSignal) {
+  const client = supabase;
+  if (!client || !postRows.length) return { mediaRows: [], commentRows: [] };
+  const postIds = postRows.map((row) => String(row.id));
+  const mediaRequest = client
+    .from("post_media")
+    .select("id, post_id, storage_path, kind, mime_type, byte_size, alt_text, sort_order")
+    .in("post_id", postIds)
+    .order("sort_order");
+  const [mediaResult, commentsResult] = await Promise.all([
+    signal ? mediaRequest.abortSignal(signal) : mediaRequest,
+    fetchCommunityComments(postIds, signal),
+  ]);
+  if (mediaResult.error) throw mediaResult.error;
+  if (commentsResult.error) throw commentsResult.error;
+  return { mediaRows: rowsOf(mediaResult.data), commentRows: commentsResult.data };
+}
+
+function addPostProfileIds(profileIds: Set<string>, postRows: Record<string, unknown>[], commentRows: Record<string, unknown>[]) {
+  for (const rows of [postRows, commentRows]) {
+    for (const row of rows) {
+      if (row.author_id) profileIds.add(String(row.author_id));
+    }
+  }
 }
 
 const MEMBERS_PAGE_SIZE = 500;
@@ -845,6 +871,128 @@ async function getCachedSignedUrl(
   }
 }
 
+interface VisiblePostProfile {
+  name: string;
+  avatarUrl?: string;
+  bio?: string;
+}
+
+async function mapVisibleProfiles(profileRows: Record<string, unknown>[], isRequestCurrent: () => boolean) {
+  const profileMap = new Map<string, VisiblePostProfile>();
+  if (!isRequestCurrent()) return profileMap;
+  await Promise.all(profileRows.map(async (row) => {
+    const avatarUrl = row.avatar_path
+      ? await getCachedSignedUrl("avatars", String(row.avatar_path), isRequestCurrent)
+      : undefined;
+    profileMap.set(String(row.id), {
+      name: String(row.display_name ?? "공동체 회원"),
+      avatarUrl,
+      bio: row.bio ? String(row.bio) : undefined,
+    });
+  }));
+  return profileMap;
+}
+
+async function mapCommunityPosts(
+  postRows: Record<string, unknown>[],
+  mediaRows: Record<string, unknown>[],
+  commentRows: Record<string, unknown>[],
+  profileMap: ReadonlyMap<string, VisiblePostProfile>,
+  isRequestCurrent: () => boolean,
+  missingAuthorId = "operations",
+): Promise<Post[]> {
+  if (!isRequestCurrent()) return [];
+  const mediaByPost = new Map<string, Array<{ row: Record<string, unknown>; url: string }>>();
+  const signedMedia = await Promise.all(mediaRows.map(async (row) => ({
+    row,
+    url: await getCachedSignedUrl("community-media", String(row.storage_path), isRequestCurrent),
+  })));
+  for (const { row, url } of signedMedia) {
+    if (!url) continue;
+    const postId = String(row.post_id);
+    const media = mediaByPost.get(postId);
+    if (media) media.push({ row, url });
+    else mediaByPost.set(postId, [{ row, url }]);
+  }
+  const commentsByPost = new Map<string, Comment[]>();
+  for (const row of commentRows) {
+    const postId = String(row.post_id);
+    const authorId = String(row.author_id ?? "deleted-user");
+    const comment: Comment = {
+      id: String(row.id),
+      postId,
+      authorId,
+      isOwner: row.is_owner === true,
+      authorName: row.author_label ? String(row.author_label) : profileMap.get(authorId)?.name ?? "공동체 회원",
+      body: String(row.body),
+      createdAt: String(row.created_at),
+    };
+    const comments = commentsByPost.get(postId);
+    if (comments) comments.push(comment);
+    else commentsByPost.set(postId, [comment]);
+  }
+  return postRows.map((row): Post => {
+    const id = String(row.id);
+    const authorId = row.author_id ? String(row.author_id) : missingAuthorId;
+    const boardSlug = row.board_slug;
+    return {
+      id,
+      organizationId: row.organization_id ? String(row.organization_id) : undefined,
+      authorId,
+      ...communityPostFields(row),
+      authorName: row.author_label ? String(row.author_label) : profileMap.get(authorId)?.name ?? "공동체 회원",
+      authorAvatarUrl: profileMap.get(authorId)?.avatarUrl,
+      category: mapBoardCategory(boardSlug),
+      title: String(row.title),
+      body: String(row.body),
+      isOfficial: row.is_system === true || boardSlug === "notice" || boardSlug === "official-document",
+      isPinned: row.is_pinned === true,
+      createdAt: String(row.published_at ?? row.created_at),
+      media: (mediaByPost.get(id) ?? []).map(({ row: media, url }) => ({
+        id: String(media.id),
+        kind: media.kind === "video" ? "video" : "image",
+        url,
+        storagePath: String(media.storage_path),
+        alt: media.alt_text ? String(media.alt_text) : String(row.title),
+        mimeType: String(media.mime_type),
+        byteSize: Number(media.byte_size),
+      })),
+      comments: commentsByPost.get(id) ?? [],
+      reactionCount: Number(row.amen_count ?? 0) + Number(row.prayer_count ?? 0),
+    };
+  });
+}
+
+async function hydrateCommunityPosts(
+  postRows: Record<string, unknown>[],
+  isRequestCurrent: () => boolean,
+  signal?: AbortSignal,
+  missingAuthorId?: string,
+) {
+  if (!postRows.length || !isRequestCurrent()) return [];
+  const { mediaRows, commentRows } = await fetchCommunityPostRelations(postRows, signal);
+  if (!isRequestCurrent()) return [];
+  const profileIds = new Set<string>();
+  addPostProfileIds(profileIds, postRows, commentRows);
+  const profilesResult = await fetchProfilesByIds(Array.from(profileIds), signal);
+  if (profilesResult.error) throw profilesResult.error;
+  const profileMap = await mapVisibleProfiles(profilesResult.data, isRequestCurrent);
+  return mapCommunityPosts(postRows, mediaRows, commentRows, profileMap, isRequestCurrent, missingAuthorId);
+}
+
+function mergeCommunityPosts(preferred: Post[], incoming: Post[]) {
+  const byId = new Map(preferred.map((post) => [post.id, post]));
+  for (const post of incoming) {
+    if (!byId.has(post.id)) byId.set(post.id, post);
+  }
+  // Match the RPC's pinned, published_at, id order, including its sub-millisecond precision.
+  return [...byId.values()].sort((a, b) =>
+    Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned))
+    || Date.parse(b.createdAt) - Date.parse(a.createdAt)
+    || Number(/\.\d+/.exec(b.createdAt)?.[0] ?? 0) - Number(/\.\d+/.exec(a.createdAt)?.[0] ?? 0)
+    || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+}
+
 async function mapConversationSummaries(
   value: unknown,
   userId: string,
@@ -937,7 +1085,12 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     unixMs: Date.now(),
     monotonicMs: performance.now(),
   });
-  const postLimitRef = useRef(30);
+  const postPagingRef = useRef<{ offset: number; hasMore: boolean; consumedIds: Set<string> } | null>(null);
+  const postPageInFlightRef = useRef<{
+    controller: AbortController;
+    removedPostIds: Set<string>;
+    promise: Promise<void>;
+  } | null>(null);
   const stateRef = useRef(state);
   const remoteLoadGenerationRef = useRef(0);
   const remoteSessionEpochRef = useRef(0);
@@ -960,6 +1113,8 @@ export function AppDataProvider({ children }: PropsWithChildren) {
   const remoteLoadInFlightRef = useRef<{
     sessionEpoch: number;
     userId: string | null;
+    removedPostIds: Set<string>;
+    boardVisibilityChanged: boolean;
     promise: Promise<void>;
   } | null>(null);
 
@@ -1258,6 +1413,11 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
+  const cancelPostPage = useCallback(() => {
+    postPageInFlightRef.current?.controller.abort();
+    postPageInFlightRef.current = null;
+  }, []);
+
   useEffect(() => () => {
     for (const entry of optimisticMessageMediaRef.current.values()) {
       for (const url of entry.urls) URL.revokeObjectURL(url);
@@ -1265,11 +1425,12 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     optimisticMessageMediaRef.current.clear();
     remoteLoadAbortControllerRef.current?.abort();
     remoteLoadAbortControllerRef.current = null;
+    cancelPostPage();
     if (remoteLoadRetryTimerRef.current !== null) {
       window.clearTimeout(remoteLoadRetryTimerRef.current);
       remoteLoadRetryTimerRef.current = null;
     }
-  }, []);
+  }, [cancelPostPage]);
 
   const discardPostOperationSnapshots = useCallback(() => {
     pendingPostCreatesRef.current.clear();
@@ -1312,7 +1473,8 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     }
     remoteLoadRetryCountRef.current = 0;
     activeRemoteUserIdRef.current = nextUserId;
-    postLimitRef.current = 30;
+    cancelPostPage();
+    postPagingRef.current = null;
     pendingMessageBatchesRef.current.clear();
     for (const entry of optimisticMessageMediaRef.current.values()) {
       for (const url of entry.urls) URL.revokeObjectURL(url);
@@ -1328,7 +1490,7 @@ export function AppDataProvider({ children }: PropsWithChildren) {
       generation: remoteLoadGenerationRef.current,
       sessionEpoch: remoteSessionEpochRef.current,
     };
-  }, [discardPostOperationSnapshots]);
+  }, [cancelPostPage, discardPostOperationSnapshots]);
 
   const isRemoteActorCurrent = useCallback((sessionEpoch: number, userId: string) =>
     remoteSessionEpochRef.current === sessionEpoch
@@ -1378,6 +1540,7 @@ export function AppDataProvider({ children }: PropsWithChildren) {
       return existingLoad.promise;
     }
     remoteLoadAbortControllerRef.current?.abort();
+    const pageAtRefreshStart = postPageInFlightRef.current;
     const abortController = new AbortController();
     remoteLoadAbortControllerRef.current = abortController;
     let settleSharedLoad: () => void = () => undefined;
@@ -1387,6 +1550,8 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     const inFlightEntry = {
       sessionEpoch: remoteSessionEpochRef.current,
       userId: activeRemoteUserIdRef.current,
+      removedPostIds: new Set<string>(),
+      boardVisibilityChanged: false,
       promise: sharedLoad,
     };
     remoteLoadInFlightRef.current = inFlightEntry;
@@ -1457,6 +1622,8 @@ export function AppDataProvider({ children }: PropsWithChildren) {
       }
       const consentGateOpen = requiredConsentsAreCurrent(safetyPrivacyState);
       if (!consentGateOpen) {
+        cancelPostPage();
+        postPagingRef.current = null;
         discardPostOperationSnapshots();
         clearSignedUrlCaches();
         replaceState({
@@ -1479,7 +1646,6 @@ export function AppDataProvider({ children }: PropsWithChildren) {
         setError(null);
         return;
       }
-      const postLimit = postLimitRef.current;
       void flushPostCleanupQueues(user.id);
       void flushMessageReconciliations(user.id);
 
@@ -1511,32 +1677,33 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     const latestApplicationRow = rowOf(contextRow.latest_application) ?? rowOf(contextRow.pending_application);
     const membershipOrganizationId = membershipRow?.organization_id ? String(membershipRow.organization_id) : null;
     const isPlatformAdmin = contextRow.is_platform_admin === true;
-    const membersRequest = isPlatformAdmin
-      ? fetchAllOrganizationMemberships(undefined, abortController.signal)
-      : membershipOrganizationId
-        ? fetchAllOrganizationMemberships(membershipOrganizationId, abortController.signal)
-        : Promise.resolve({ data: [], error: null });
+    // A page started before this refresh finishes first; later pages wait for the refresh.
+    // Read the loaded depth only after the older page has had a chance to commit it.
+    if (pageAtRefreshStart && pageAtRefreshStart === postPageInFlightRef.current) {
+      await pageAtRefreshStart.promise.catch(() => undefined);
+    }
+    if (!isRequestCurrent()) return;
+    const postLimit = Math.max(POST_PAGE_SIZE, postPagingRef.current?.offset ?? 0);
 
     const [
-      boardsResult,
-      postsResult,
+      postRowsResult,
       applicationsResult,
       membersResult,
       conversationsResult,
       notificationsResult,
     ] = await Promise.all([
-      supabase
-        .from("boards")
-        .select("id, organization_id, slug, name, staff_only_posting")
-        .abortSignal(abortController.signal),
-      fetchCommunityPosts(postLimit, abortController.signal),
+      fetchCommunityPosts(postLimit + 1, 0, abortController.signal),
       supabase
         .from("membership_applications")
         .select("id, organization_id, user_id, requested_role, requested_church_title_code, requested_executive_office_codes, requested_service_year, status, applicant_note, review_reason, created_at, reviewed_at")
         .eq("status", "pending")
         .order("created_at", { ascending: false })
         .abortSignal(abortController.signal),
-      membersRequest,
+      isPlatformAdmin
+        ? fetchAllOrganizationMemberships(undefined, abortController.signal)
+        : membershipOrganizationId
+          ? fetchAllOrganizationMemberships(membershipOrganizationId, abortController.signal)
+          : Promise.resolve({ data: [], error: null }),
       supabase.rpc("get_conversation_summaries").abortSignal(abortController.signal),
       supabase
         .from("notifications")
@@ -1547,8 +1714,7 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     ]);
 
     const firstError = [
-      boardsResult.error,
-      postsResult.error,
+      postRowsResult.error,
       applicationsResult.error,
       membersResult.error,
       conversationsResult.error,
@@ -1556,26 +1722,16 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     ].find(Boolean);
     if (firstError) throw firstError;
 
-    const boardRows = rowsOf(boardsResult.data);
-    const postRows = rowsOf(postsResult.data);
+    const postRows = postRowsResult.data.slice(0, postLimit);
+    const hasMore = postRowsResult.data.length > postLimit;
     const applicationRows = rowsOf(applicationsResult.data);
     const memberRows = rowsOf(membersResult.data);
     const conversationRows = rowsOf(conversationsResult.data);
-    const postIds = postRows.map((row) => String(row.id));
-
-    const [postMediaResult, commentsResult, executiveAssignmentsResult] = await Promise.all([
-      postIds.length
-        ? supabase.from("post_media").select("id, post_id, storage_path, kind, mime_type, byte_size, alt_text, sort_order").in("post_id", postIds).order("sort_order").abortSignal(abortController.signal)
-        : Promise.resolve({ data: [], error: null }),
-      postIds.length
-        ? fetchCommunityComments(postIds, abortController.signal)
-        : Promise.resolve({ data: [], error: null }),
+    const [{ mediaRows, commentRows }, executiveAssignmentsResult] = await Promise.all([
+      fetchCommunityPostRelations(postRows, abortController.signal),
       fetchActiveExecutiveOfficeAssignments(serverServiceYear, abortController.signal),
     ]);
-    const relatedError = [postMediaResult.error, commentsResult.error, executiveAssignmentsResult.error].find(Boolean);
-    if (relatedError) throw relatedError;
-
-    const commentRows = rowsOf(commentsResult.data);
+    if (executiveAssignmentsResult.error) throw executiveAssignmentsResult.error;
     const executiveOfficesByYearMap = new Map<string, ExecutiveOfficesByYear>();
     for (const row of rowsOf(executiveAssignmentsResult.data)) {
       const membershipId = String(row.membership_id);
@@ -1591,33 +1747,16 @@ export function AppDataProvider({ children }: PropsWithChildren) {
       });
     }
     const profileIds = new Set<string>([user.id]);
-    for (const row of [...applicationRows, ...memberRows, ...postRows, ...commentRows]) {
-      const id = row.user_id ?? row.author_id ?? row.sender_id;
+    for (const row of [...applicationRows, ...memberRows]) {
+      const id = row.user_id;
       if (id) profileIds.add(String(id));
     }
+    addPostProfileIds(profileIds, postRows, commentRows);
     const profilesResult = await fetchProfilesByIds(Array.from(profileIds), abortController.signal);
     if (profilesResult.error) throw profilesResult.error;
 
-    const profileRows = rowsOf(profilesResult.data);
-    const profileMap = new Map<string, { name: string; avatarUrl?: string; bio?: string }>();
-    await Promise.all(profileRows.map(async (row) => {
-      const id = String(row.id);
-      const avatarUrl = row.avatar_path
-        ? await getCachedSignedUrl("avatars", String(row.avatar_path), isRequestCurrent)
-        : undefined;
-      profileMap.set(id, {
-        name: String(row.display_name ?? "공동체 회원"),
-        avatarUrl,
-        bio: row.bio ? String(row.bio) : undefined,
-      });
-    }));
-
-    const mediaRows: Array<Record<string, unknown> & { signed_url?: string }> = await Promise.all(rowsOf(postMediaResult.data).map(async (row) => {
-      const signedUrl = await getCachedSignedUrl("community-media", String(row.storage_path), isRequestCurrent);
-      return { ...row, signed_url: signedUrl };
-    }));
-
-    const boardMap = new Map(boardRows.map((row) => [String(row.id), row]));
+    const profileMap = await mapVisibleProfiles(profilesResult.data, isRequestCurrent);
+    const posts = await mapCommunityPosts(postRows, mediaRows, commentRows, profileMap, isRequestCurrent);
     const applicationMap = (row: Record<string, unknown>): MembershipApplication => ({
       id: String(row.id),
       organizationId: String(row.organization_id),
@@ -1683,43 +1822,9 @@ export function AppDataProvider({ children }: PropsWithChildren) {
           : undefined,
       },
       organizations: organizationDirectory,
-      posts: postRows.map((row) => {
-        const board = boardMap.get(String(row.board_id));
-        const authorId = row.author_id ? String(row.author_id) : "operations";
-        return {
-          id: String(row.id),
-          organizationId: row.organization_id ? String(row.organization_id) : undefined,
-          authorId,
-          ...communityPostFields(row),
-          authorName: row.author_label ? String(row.author_label) : profileMap.get(authorId)?.name ?? "공동체 회원",
-          authorAvatarUrl: profileMap.get(authorId)?.avatarUrl,
-          category: mapBoardCategory(board?.slug),
-          title: String(row.title),
-          body: String(row.body),
-          isOfficial: row.is_system === true || board?.slug === "notice" || board?.slug === "official-document",
-          isPinned: row.is_pinned === true,
-          createdAt: String(row.published_at ?? row.created_at),
-          media: mediaRows.filter((media) => String(media.post_id) === String(row.id) && media.signed_url).map((media) => ({
-            id: String(media.id),
-            kind: media.kind === "video" ? "video" as const : "image" as const,
-            url: String(media.signed_url),
-            storagePath: String(media.storage_path),
-            alt: media.alt_text ? String(media.alt_text) : String(row.title),
-            mimeType: String(media.mime_type),
-            byteSize: Number(media.byte_size),
-          })),
-          comments: commentRows.filter((comment) => String(comment.post_id) === String(row.id)).map((comment) => ({
-            id: String(comment.id),
-            postId: String(row.id),
-            authorId: String(comment.author_id ?? "deleted-user"),
-            isOwner: comment.is_owner === true,
-            authorName: comment.author_label ? String(comment.author_label) : profileMap.get(String(comment.author_id))?.name ?? "공동체 회원",
-            body: String(comment.body),
-            createdAt: String(comment.created_at),
-          })),
-          reactionCount: Number(row.amen_count ?? 0) + Number(row.prayer_count ?? 0),
-        };
-      }),
+      posts: inFlightEntry.boardVisibilityChanged
+        ? stateRef.current.posts
+        : mergeCommunityPosts([], posts.filter((post) => !inFlightEntry.removedPostIds.has(post.id))),
       applications,
       members: memberRows.map((row) => {
         const executiveOfficesByYear = executiveOfficesByYearMap.get(String(row.id)) ?? {};
@@ -1778,7 +1883,11 @@ export function AppDataProvider({ children }: PropsWithChildren) {
       ? null
       : serverClockCapturedAt + Math.max(nearestGovernanceExpiry - serverNow, 1));
     setServiceYear(serverServiceYear);
-    setHasMorePosts(postRows.length === postLimit);
+    if (!inFlightEntry.boardVisibilityChanged) {
+      const consumedIds = postRows.map((row) => String(row.id)).filter((id) => !inFlightEntry.removedPostIds.has(id));
+      postPagingRef.current = { offset: consumedIds.length, hasMore, consumedIds: new Set(consumedIds) };
+      setHasMorePosts(hasMore);
+    }
     remoteLoadRetryCountRef.current = 0;
     setError(null);
     replaceState(nextState);
@@ -1839,7 +1948,7 @@ export function AppDataProvider({ children }: PropsWithChildren) {
         window.setTimeout(() => void loadRemoteRef.current().catch(() => undefined), 0);
       }
     }
-  }, [discardPostOperationSnapshots, flushMessageReconciliations, flushPostCleanupQueues, invalidateRemoteWork, replaceState, updateState]);
+  }, [cancelPostPage, discardPostOperationSnapshots, flushMessageReconciliations, flushPostCleanupQueues, invalidateRemoteWork, replaceState, updateState]);
 
   useEffect(() => {
     loadRemoteRef.current = loadRemote;
@@ -2810,7 +2919,7 @@ export function AppDataProvider({ children }: PropsWithChildren) {
         if (isRemoteActorCurrent(requestSessionEpoch, requestUserId)) {
           updateState((previous) => ({
             ...previous,
-            posts: [post, ...previous.posts.filter((item) => item.id !== post.id)],
+            posts: mergeCommunityPosts([post], previous.posts),
           }));
         }
         return post;
@@ -3165,17 +3274,14 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     const sessionEpoch = remoteSessionEpochRef.current;
     const userId = activeRemoteUserIdRef.current;
     if (!userId) throw new Error("로그인이 필요합니다.");
-    const isRequestCurrent = () =>
-      remoteSessionEpochRef.current === sessionEpoch
-      && activeRemoteUserIdRef.current === userId
-      && stateRef.current.mode === "supabase"
-      && stateRef.current.viewer?.profile.id === userId;
+    const isRequestCurrent = () => isRemoteActorCurrent(sessionEpoch, userId);
     const assertRequestCurrent = () => {
       if (isRequestCurrent()) return;
       const cancelledError = new Error("사용자 변경으로 게시글 요청이 취소되었습니다.");
       cancelledError.name = "AbortError";
       throw cancelledError;
     };
+    assertRequestCurrent();
 
     const { data: postData, error: postError } = await supabase.rpc("list_community_posts", { p_post_id: normalizedPostId, p_limit: 1 });
     if (postError) throw postError;
@@ -3183,97 +3289,17 @@ export function AppDataProvider({ children }: PropsWithChildren) {
     const postRow = rowsOf(postData)[0];
     if (!postRow) return "not_found";
 
-    const [boardResult, mediaResult, commentsResult] = await Promise.all([
-      supabase
-        .from("boards")
-        .select("id, slug")
-        .eq("id", String(postRow.board_id))
-        .maybeSingle(),
-      supabase
-        .from("post_media")
-        .select("id, post_id, storage_path, kind, mime_type, byte_size, alt_text, sort_order")
-        .eq("post_id", normalizedPostId)
-        .order("sort_order"),
-      fetchCommunityComments([normalizedPostId]),
-    ]);
-    const relatedError = [boardResult.error, mediaResult.error, commentsResult.error].find(Boolean);
-    if (relatedError) throw relatedError;
-    assertRequestCurrent();
-
-    const commentRows = rowsOf(commentsResult.data);
-    const authorId = postRow.author_id ? String(postRow.author_id) : "";
-    const profileIds = Array.from(new Set([
-      authorId,
-      ...commentRows.map((comment) => comment.author_id ? String(comment.author_id) : "").filter(Boolean),
-    ].filter(Boolean)));
-    const profilesResult = await fetchProfilesByIds(profileIds);
-    if (profilesResult.error) throw profilesResult.error;
-    assertRequestCurrent();
-
-    const profileMap = new Map<string, { name: string; avatarUrl?: string }>();
-    await Promise.all(rowsOf(profilesResult.data).map(async (row) => {
-      const avatarUrl = row.avatar_path
-        ? await getCachedSignedUrl("avatars", String(row.avatar_path), isRequestCurrent)
-        : undefined;
-      profileMap.set(String(row.id), {
-        name: String(row.display_name ?? "공동체 회원"),
-        avatarUrl,
-      });
-    }));
-    const media = await Promise.all(rowsOf(mediaResult.data).map(async (row) => ({
-      row,
-      url: await getCachedSignedUrl("community-media", String(row.storage_path), isRequestCurrent),
-    })));
-    assertRequestCurrent();
-
-    const boardRow = rowOf(boardResult.data);
-    const post: Post = {
-      id: String(postRow.id),
-      organizationId: postRow.organization_id ? String(postRow.organization_id) : undefined,
-      authorId,
-      ...communityPostFields(postRow),
-      authorName: postRow.author_label
-        ? String(postRow.author_label)
-        : profileMap.get(authorId)?.name ?? "공동체 회원",
-      authorAvatarUrl: profileMap.get(authorId)?.avatarUrl,
-      category: mapBoardCategory(boardRow?.slug),
-      title: String(postRow.title),
-      body: String(postRow.body),
-      isOfficial: postRow.is_system === true || boardRow?.slug === "notice" || boardRow?.slug === "official-document",
-      isPinned: postRow.is_pinned === true,
-      createdAt: String(postRow.published_at ?? postRow.created_at),
-      media: media.flatMap(({ row, url }) => url ? [{
-        id: String(row.id),
-        kind: row.kind === "video" ? "video" as const : "image" as const,
-        url,
-        storagePath: String(row.storage_path),
-        alt: row.alt_text ? String(row.alt_text) : String(postRow.title),
-        mimeType: String(row.mime_type),
-        byteSize: Number(row.byte_size),
-      }] : []),
-      comments: commentRows.map((comment) => ({
-        id: String(comment.id),
-        postId: normalizedPostId,
-        authorId: String(comment.author_id ?? "deleted-user"),
-        isOwner: comment.is_owner === true,
-        authorName: comment.author_label ? String(comment.author_label) : profileMap.get(String(comment.author_id))?.name ?? "공동체 회원",
-        body: String(comment.body),
-        createdAt: String(comment.created_at),
-      })),
-      reactionCount: Number(postRow.amen_count ?? 0) + Number(postRow.prayer_count ?? 0),
-    };
+    const [post] = await hydrateCommunityPosts([postRow], isRequestCurrent, undefined, "");
     assertRequestCurrent();
     updateState((previous) => {
       if (!isRequestCurrent()) return previous;
       return {
         ...previous,
-        posts: previous.posts.some((item) => item.id === post.id)
-          ? previous.posts.map((item) => item.id === post.id ? post : item)
-          : [post, ...previous.posts],
+        posts: mergeCommunityPosts([post], previous.posts),
       };
     });
     return "loaded";
-  }, [updateState]);
+  }, [isRemoteActorCurrent, updateState]);
 
   const mutateCommunityPost = useCallback(async (name: string, parameters: Record<string, unknown>, postId: string, remove = false) => {
     const actor = stateRef.current.viewer?.profile.id;
@@ -3286,9 +3312,23 @@ export function AppDataProvider({ children }: PropsWithChildren) {
       if (result.error) throw result.error;
       if (!isRemoteActorCurrent(epoch, actor)) return;
       if (!remove) { await ensurePost(postId); return; }
+      const paging = postPagingRef.current;
+      const refresh = remoteLoadInFlightRef.current;
+      const sameActorRefresh = refresh?.sessionEpoch === epoch && refresh.userId === actor ? refresh : null;
+      if (name === "block_community_post_author") {
+        // Other posts by an anonymously blocked author cannot be identified locally.
+        cancelPostPage();
+        if (paging) paging.hasMore = false;
+        setHasMorePosts(false);
+        if (sameActorRefresh) sameActorRefresh.boardVisibilityChanged = true;
+      } else {
+        postPageInFlightRef.current?.removedPostIds.add(postId);
+        sameActorRefresh?.removedPostIds.add(postId);
+        if (paging?.consumedIds.delete(postId)) paging.offset -= 1;
+      }
     }
     if (remove) updateState((previous) => ({ ...previous, posts: previous.posts.filter((item) => item.id !== postId) }));
-  }, [ensurePost, isRemoteActorCurrent, updateState]);
+  }, [cancelPostPage, ensurePost, isRemoteActorCurrent, updateState]);
 
   const updatePost = useCallback(async (postId: string, revision: number, title: string, body: string, removeMediaIds: string[] = [], addMedia: Array<Record<string, unknown>> = []) => {
     await mutateCommunityPost("update_owned_community_post", { p_post_id: postId, p_expected_revision: revision, p_title: title, p_body: body, p_remove_media_ids: removeMediaIds, p_add_media: addMedia }, postId);
@@ -4084,10 +4124,68 @@ export function AppDataProvider({ children }: PropsWithChildren) {
   }, [isRemoteActorCurrent, state.mode, state.viewer?.profile.id, updateState]);
 
   const loadMorePosts = useCallback(async () => {
-    if (!supabase || state.mode !== "supabase" || !hasMorePosts) return;
-    postLimitRef.current += 30;
-    await loadRemote();
-  }, [hasMorePosts, loadRemote, state.mode]);
+    const userId = activeRemoteUserIdRef.current;
+    const sessionEpoch = remoteSessionEpochRef.current;
+    if (!supabase || !userId || !isRemoteActorCurrent(sessionEpoch, userId) || !postPagingRef.current?.hasMore) return;
+    if (postPageInFlightRef.current) return postPageInFlightRef.current.promise;
+
+    const refreshAtStart = remoteLoadInFlightRef.current;
+    const controller = new AbortController();
+    const removedPostIds = new Set<string>();
+    const isRequestCurrent = () => !controller.signal.aborted && isRemoteActorCurrent(sessionEpoch, userId);
+    const task = (async () => {
+      try {
+        if (refreshAtStart?.sessionEpoch === sessionEpoch && refreshAtStart.userId === userId) {
+          await refreshAtStart.promise;
+        }
+        const paging = postPagingRef.current;
+        if (!isRequestCurrent() || !paging?.hasMore) return;
+
+        while (isRequestCurrent()) {
+          const offset = paging.offset;
+          const result = await fetchCommunityPosts(POST_PAGE_SIZE + 1, offset, controller.signal);
+          if (!isRequestCurrent()) return;
+          if (offset !== paging.offset) continue; // A confirmed deletion moved the loaded prefix.
+          if (result.error) throw result.error;
+          const rows = result.data.slice(0, POST_PAGE_SIZE);
+          const knownIds = new Set(stateRef.current.posts.map((post) => post.id));
+          const unseenRows = rows.filter((row) => {
+            const id = String(row.id);
+            if (knownIds.has(id) || removedPostIds.has(id)) return false;
+            knownIds.add(id);
+            return true;
+          });
+          const posts = await hydrateCommunityPosts(unseenRows, isRequestCurrent, controller.signal);
+          if (!isRequestCurrent()) return;
+          if (offset !== paging.offset) continue;
+
+          // Page positions count returned server rows, not details or deduplicated UI posts.
+          for (const row of rows) {
+            const id = String(row.id);
+            if (removedPostIds.has(id)) continue;
+            paging.consumedIds.add(id);
+            paging.offset += 1;
+          }
+          paging.hasMore = result.data.length > POST_PAGE_SIZE;
+          setHasMorePosts(paging.hasMore);
+          if (posts.length) {
+            updateState((previous) => isRequestCurrent() ? {
+              ...previous,
+              posts: mergeCommunityPosts(previous.posts, posts.filter((post) => !removedPostIds.has(post.id))),
+            } : previous);
+          }
+          return;
+        }
+      } catch (reason) {
+        if (isRequestCurrent()) throw reason;
+      }
+    })();
+    const promise = task.finally(() => {
+      if (postPageInFlightRef.current?.controller === controller) postPageInFlightRef.current = null;
+    });
+    postPageInFlightRef.current = { controller, removedPostIds, promise };
+    return promise;
+  }, [isRemoteActorCurrent, updateState]);
 
   const value = useMemo<AppDataContextValue>(() => ({
     ...state,

@@ -1,4 +1,5 @@
-export const LEGAL_DOCUMENT_VERSION = "2026-10-14";
+export const LEGAL_DOCUMENT_VERSION = "2026-11-23";
+const GOOGLE_LEGAL_DOCUMENT_VERSION = "2026-10-14";
 export const LEGACY_LEGAL_DOCUMENT_VERSION = "2026-08-27";
 
 export const CONSENT_DOCUMENT_KEYS = [
@@ -25,9 +26,10 @@ export interface LegalDocumentDefinition {
   sections: readonly LegalDocumentSection[];
 }
 
-export const PRIVACY_DOCUMENT: LegalDocumentDefinition = {
+/** Immutable Google-era copies. Never edit historical consent evidence. */
+const FROZEN_PRIVACY_DOCUMENT_2026_10_14: LegalDocumentDefinition = {
   key: "privacy_policy",
-  version: LEGAL_DOCUMENT_VERSION,
+  version: GOOGLE_LEGAL_DOCUMENT_VERSION,
   eyebrow: "PRIVACY",
   title: "개인정보 수집·이용 동의",
   summary: "재건 공동체가 서비스 제공을 위해 수집·이용하는 개인정보의 항목과 목적을 설명합니다.",
@@ -55,9 +57,9 @@ export const PRIVACY_DOCUMENT: LegalDocumentDefinition = {
   ],
 };
 
-export const SENSITIVE_INFORMATION_DOCUMENT: LegalDocumentDefinition = {
+const FROZEN_SENSITIVE_INFORMATION_DOCUMENT_2026_10_14: LegalDocumentDefinition = {
   key: "sensitive_information",
-  version: LEGAL_DOCUMENT_VERSION,
+  version: GOOGLE_LEGAL_DOCUMENT_VERSION,
   eyebrow: "SENSITIVE INFORMATION",
   title: "종교 관련 민감정보 처리 동의",
   summary: "교회 공동체 기능에 필요한 종교 관련 정보를 별도로 확인하고 동의합니다.",
@@ -81,9 +83,9 @@ export const SENSITIVE_INFORMATION_DOCUMENT: LegalDocumentDefinition = {
   ],
 };
 
-export const OVERSEAS_TRANSFER_DOCUMENT: LegalDocumentDefinition = {
+const FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14: LegalDocumentDefinition = {
   key: "overseas_transfer",
-  version: LEGAL_DOCUMENT_VERSION,
+  version: GOOGLE_LEGAL_DOCUMENT_VERSION,
   eyebrow: "OVERSEAS TRANSFER",
   title: "개인정보 국외 이전 동의",
   summary: "현재 출시 구성에서 개인정보를 국외에서 처리하는 제공자, 항목, 목적과 보유기간을 설명합니다.",
@@ -123,9 +125,9 @@ export const OVERSEAS_TRANSFER_DOCUMENT: LegalDocumentDefinition = {
   ],
 };
 
-export const TERMS_DOCUMENT: LegalDocumentDefinition = {
+const FROZEN_TERMS_DOCUMENT_2026_10_14: LegalDocumentDefinition = {
   key: "terms_of_service",
-  version: LEGAL_DOCUMENT_VERSION,
+  version: GOOGLE_LEGAL_DOCUMENT_VERSION,
   eyebrow: "TERMS",
   title: "이용약관 및 만 14세 이상 확인",
   summary: "공동체 서비스를 안전하게 이용하기 위한 조건과 가입 연령을 확인합니다.",
@@ -153,9 +155,9 @@ export const TERMS_DOCUMENT: LegalDocumentDefinition = {
   ],
 };
 
-export const COMMUNITY_DOCUMENT: LegalDocumentDefinition = {
+const FROZEN_COMMUNITY_DOCUMENT_2026_10_14: LegalDocumentDefinition = {
   key: "community_guidelines",
-  version: LEGAL_DOCUMENT_VERSION,
+  version: GOOGLE_LEGAL_DOCUMENT_VERSION,
   eyebrow: "COMMUNITY POLICY",
   title: "공동체 운영정책",
   summary: "신앙 공동체의 신뢰와 각 구성원의 안전을 함께 지키기 위한 기준입니다.",
@@ -386,6 +388,71 @@ export const FROZEN_TERMS_DOCUMENT_2026_08_27: LegalDocumentDefinition = {
   ],
 };
 
+export const PRIVACY_DOCUMENT: LegalDocumentDefinition = {
+  ...FROZEN_PRIVACY_DOCUMENT_2026_10_14,
+  version: LEGAL_DOCUMENT_VERSION,
+  sections: [
+    {
+      heading: "수집·이용하는 개인정보",
+      body: "필수 정보는 로그인 방식(이메일, Google 또는 지원되는 iPhone 앱의 ‘Apple로 로그인’), 제공자별 계정 식별자, 인증·세션·로그인 보안 기록, 가입 신청 시 사용자가 입력하는 이름, 선택한 노회·교회, 회원 역할·직분·가입 승인 기록입니다. Google 로그인에서는 계정 식별자(sub)와 기본 프로필(이름·프로필 사진 URL), 이메일을 제공받습니다. Apple 로그인에서 제공되는 항목은 아래에서 별도로 안내합니다. 계정 이메일은 인증과 계정 관리에 사용하며 공동체 공개 여부는 별도로 설정합니다. 제공자 이름은 임시 표시 이름일 뿐 실제 소속 확인용 이름은 가입 신청에서 직접 입력합니다. 제공자 프로필 사진이 인증 메타데이터에 포함되어도 공동체 프로필 사진으로 자동 게시하지 않습니다. 게시글·댓글·채팅·신고, 사진·영상, 접속·보안 기록은 이용 과정에서 생성될 수 있고 소개·공개 범위·알림 설정·기기 토큰은 해당 기능을 이용할 때 처리합니다. 종교 관련 정보와 국외 이전은 각각 별도 동의 문서에서 안내합니다.",
+    },
+    ...FROZEN_PRIVACY_DOCUMENT_2026_10_14.sections.slice(1, 3),
+    {
+      heading: "Apple 로그인과 요청 범위",
+      body: "Apple로 로그인은 지원되는 iPhone 앱에서 사용자가 선택한 경우에만 계정 생성·인증과 로그인 보안을 위해 사용합니다. Apple이 재건 개발자 팀용으로 발급한 계정 식별자(sub)와 신원 토큰, 제공된 경우 이메일을 처리합니다. 사용자가 ‘나의 이메일 가리기’를 선택하면 실제 Apple 계정 이메일 대신 Apple의 중계 주소를 받습니다. Apple에 이름·프로필 사진·생년월일·연령 정보를 요청하지 않으며, 교회 소속·직분·역할·게시글·채팅·업로드 파일을 보내지 않습니다. 서버는 일회용 인증 코드를 Apple 토큰으로 교환하며, 이때 발급된 갱신 토큰은 서버에만 보관하고 재건 계정의 최종 삭제 때 Apple 로그인 접근 권한을 철회하는 데만 사용합니다. Apple 인증만으로 필수 동의나 만 14세 이상 확인, 교회 가입 승인이 이루어지지는 않습니다. Apple 안내: https://www.apple.com/kr/legal/privacy/data/ko/sign-in-with-apple/",
+    },
+    ...FROZEN_PRIVACY_DOCUMENT_2026_10_14.sections.slice(3, 4),
+    {
+      heading: "동의 거부·철회와 권리",
+      body: "필수 개인정보 수집·이용에 동의하지 않으면 가입 절차를 완료하거나 비공개 공동체 기능을 이용할 수 없습니다. 소셜 인증을 선택하면 필수 동의 전에 인증용 계정이 만들어질 수 있지만, 동의와 만 14세 이상 확인 없이 공동체 기능은 열리지 않습니다. 동의 후에는 chaos990562@gmail.com으로 철회를 요청하거나 앱에서 계정 삭제를 요청할 수 있습니다. 개인정보 열람·정정·삭제·처리 제한과 공개 범위 변경 문의도 같은 이메일로 접수합니다. 철회 전에 이루어진 처리와 법령상 보존 의무에는 철회가 소급 적용되지 않을 수 있습니다.",
+    },
+  ],
+};
+
+export const SENSITIVE_INFORMATION_DOCUMENT: LegalDocumentDefinition = {
+  ...FROZEN_SENSITIVE_INFORMATION_DOCUMENT_2026_10_14,
+  version: LEGAL_DOCUMENT_VERSION,
+};
+
+export const OVERSEAS_TRANSFER_DOCUMENT: LegalDocumentDefinition = {
+  ...FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14,
+  version: LEGAL_DOCUMENT_VERSION,
+  sections: [
+    ...FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14.sections.slice(0, 4),
+    {
+      heading: "국외 로그인 처리 · Apple Inc. 및 Apple 계열사",
+      body: "지원되는 iPhone 앱에서 사용자가 ‘Apple로 로그인’을 선택하면 Apple이 계정 인증과 로그인 보안을 처리합니다. Apple은 로그인 설정 및 부정 이용 방지를 위해 앱 식별 정보, Apple 계정과 기기·이용 패턴 정보를 처리할 수 있다고 안내합니다. Apple이 제공하는 개발자 팀별 계정 식별자(sub), 신원 토큰과 이메일(제공된 경우 Apple 계정 주소 또는 ‘나의 이메일 가리기’ 중계 주소)은 위 Supabase Auth의 미국 리전에서 인증에 사용됩니다. 이때 생성된 일회용 인증 코드는 암호화된 HTTPS 통신으로 Apple에 보내 교환하며, 재건은 발급된 갱신 토큰을 서버에만 보관하고 계정 최종 삭제 시 Apple 로그인 권한을 철회할 때만 사용합니다. 교회 소속·직분·역할·게시글·채팅·업로드 파일은 Apple 로그인에 보내지 않습니다. Apple의 개인정보 처리방침에 따르면 거주지에 따라 담당 법인이 달라질 수 있으며 Apple Inc.(미국)와 관련 Apple 계열사가 관여하고, 개인정보는 전 세계에서 전송되거나 접근될 수 있습니다. Apple은 수집 목적에 필요한 동안 또는 법률상 요구되는 동안 개인정보를 보유한다고 안내하며, 이 앱의 Apple 로그인에 적용되는 특정 처리 국가·리전이나 일률적인 보유기간은 공개 문서에서 특정하지 않습니다. Apple 안내: https://www.apple.com/kr/legal/privacy/data/ko/sign-in-with-apple/ · 개인정보 처리방침: https://www.apple.com/legal/privacy/kr/ · 문의: https://www.apple.com/legal/privacy/contact/",
+    },
+    {
+      heading: "이전 시기·방법과 목적",
+      body: "Supabase와 Vercel로의 이전은 사용자가 가입·로그인·접속하거나 콘텐츠·파일·요청을 전송할 때 TLS로 암호화된 네트워크 통신으로 이루어집니다. 목적은 계정 인증, 공동체 데이터·파일 저장과 동기화, 실시간 기능과 서버 작업, 정적 웹 제공과 CDN, 장애 대응과 보안 위협 차단입니다. Google 및 Apple 로그인은 사용자가 해당 로그인을 선택하고 인증할 때 암호화된 통신으로 이루어지며 계정 인증과 로그인 보안이 목적입니다. Apple 로그인으로 연결된 재건 계정을 최종 삭제할 때도 로그인 권한을 철회하기 위해 Apple과 암호화된 HTTPS 통신을 합니다. Google 지원 메일 처리는 사용자가 지원 이메일을 발송할 때 TLS가 적용되는 메일 전송을 통해 이루어지며 문의 접수·확인·답변이 목적입니다.",
+    },
+    ...FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14.sections.slice(5, 6),
+    {
+      heading: "동의 거부·철회와 영향",
+      body: "국외 이전에 동의하지 않으면 가입을 완료하거나 비공개 공동체 서비스를 이용할 수 없습니다. Google 또는 Apple 로그인을 선택하지 않으면 해당 로그인 처리는 발생하지 않습니다. 소셜 인증을 먼저 선택한 경우 계정 인증에 필요한 국외 처리가 필수 동의 전에 이루어지며, 이후 동의가 없으면 공동체 기능은 열리지 않습니다. 동의 후에는 chaos990562@gmail.com으로 철회를 요청하거나 앱에서 계정 삭제를 요청할 수 있으며, 이 이메일 요청 자체는 Google로 이전됩니다. Google 지원 이메일 이전을 원하지 않으면 이메일 지원을 이용하지 않을 수 있지만 현재 별도의 비국외 지원 채널은 제공하지 않습니다. 공개 법률 문서도 Vercel을 통해 열면 IP 주소와 요청 정보 등 기술 로그가 발생할 수 있습니다. 철회 전에 이루어진 처리와 법령·보안상 필요한 보존에는 철회가 소급 적용되지 않을 수 있습니다.",
+    },
+    ...FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14.sections.slice(7),
+  ],
+};
+
+export const TERMS_DOCUMENT: LegalDocumentDefinition = {
+  ...FROZEN_TERMS_DOCUMENT_2026_10_14,
+  version: LEGAL_DOCUMENT_VERSION,
+  sections: [
+    {
+      heading: "가입 연령과 계정",
+      body: "Google 또는 Apple 인증으로 시작하는 신규 가입은 먼저 제공자 신원을 확인한 뒤 앱의 다섯 필수 동의 문서와 만 14세 이상임을 직접 확인해야 합니다. 이메일 가입은 가입 요청을 보내기 전에 확인합니다. 기존 계정도 필수 문서가 변경되면 새로운 동의와 만 14세 이상 확인이 필요합니다. 소셜 계정을 보유하거나 제공자 인증을 마쳤다는 사실은 연령 확인이나 앱의 법적 동의를 대신하지 않습니다. 현재 서비스에는 만 14세 미만 아동을 위한 법정대리인 동의·확인 절차가 없으므로 만 14세 미만은 가입하거나 서비스를 이용할 수 없습니다. 법정대리인 동의 기능이 별도로 제공되기 전까지 보호자가 대신 계정을 만들거나 아동에게 성인 계정을 사용하게 해서는 안 됩니다. 로그인 뒤 가입 신청에서는 정확한 본인 이름과 실제 소속 교회를 직접 입력·선택하고 자신의 계정만 사용해야 합니다. 제공자 인증만으로 공동체 접근이나 회원·사역자·임원 권한이 자동 부여되지 않습니다. 이전에 다른 방식으로 만든 계정은 기존 방식으로 로그인해야 합니다. Apple 로그인은 기존 계정과 자동으로 합쳐지지 않으며 기존 계정에 로그인 수단으로 추가할 수 없습니다.",
+    },
+    ...FROZEN_TERMS_DOCUMENT_2026_10_14.sections.slice(1),
+  ],
+};
+
+export const COMMUNITY_DOCUMENT: LegalDocumentDefinition = {
+  ...FROZEN_COMMUNITY_DOCUMENT_2026_10_14,
+  version: LEGAL_DOCUMENT_VERSION,
+};
+
 export const CURRENT_LEGAL_DOCUMENTS = [
   PRIVACY_DOCUMENT,
   SENSITIVE_INFORMATION_DOCUMENT,
@@ -395,6 +462,11 @@ export const CURRENT_LEGAL_DOCUMENTS = [
 ] as const;
 
 export const HISTORICAL_LEGAL_DOCUMENTS = [
+  FROZEN_PRIVACY_DOCUMENT_2026_10_14,
+  FROZEN_SENSITIVE_INFORMATION_DOCUMENT_2026_10_14,
+  FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14,
+  FROZEN_TERMS_DOCUMENT_2026_10_14,
+  FROZEN_COMMUNITY_DOCUMENT_2026_10_14,
   FROZEN_PRIVACY_DOCUMENT_2026_08_27,
   FROZEN_COMMUNITY_DOCUMENT_2026_08_27,
   FROZEN_TERMS_DOCUMENT_2026_08_27,
@@ -412,6 +484,11 @@ export const LEGAL_DOCUMENT_REGISTRY: readonly LegalDocumentDefinition[] = [
 
 /** Canonical database consent digests, keyed as `${document_key}@${version}`. */
 export const LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION: Readonly<Record<string, string>> = {
+  "privacy_policy@2026-11-23": "52ef32fc887c4fc51a5deb143df0e44b28dc14e85ed3ce9d6cae4f4485b5bbb2",
+  "sensitive_information@2026-11-23": "160090cb072a66a547a9dc64f5b19a76d03ae4d9c6611b31c7c0c876d1569748",
+  "overseas_transfer@2026-11-23": "b40a2772f48c8f17809a8fdbb69cc13c53325806b0107dc77466b595310a6a65",
+  "terms_of_service@2026-11-23": "9f5c6d6427ef1afb1105ee09451157a5ca88547afeba617f384b6716a57a0395",
+  "community_guidelines@2026-11-23": "b8a738795226e6d76ebf4749dd41677fc7235714da5e248a1ae6999819911320",
   "privacy_policy@2026-10-14": "67efb4d62726b98fc25ee47d35846cc22275089e3934e1a6928c1489ba4f28fb",
   "sensitive_information@2026-10-14": "4435c25cb223996ce37f9b756a0477d445d157cebbb3d11e8afff945d2726664",
   "overseas_transfer@2026-10-14": "0e562b7b0c18ed61684aabebb6307152f5508ca4647d01dbd27cb3d444a47d62",
@@ -428,6 +505,11 @@ export const LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION: Readonly<Record<string, strin
 
 /** Database metadata titles; historical privacy intentionally differs from its UI title. */
 export const LEGAL_DOCUMENT_DATABASE_TITLE_BY_KEY_VERSION: Readonly<Record<string, string>> = {
+  "privacy_policy@2026-11-23": "개인정보 수집·이용 동의",
+  "sensitive_information@2026-11-23": "종교 관련 민감정보 처리 동의",
+  "overseas_transfer@2026-11-23": "개인정보 국외 이전 동의",
+  "terms_of_service@2026-11-23": "이용약관 및 만 14세 이상 확인",
+  "community_guidelines@2026-11-23": "공동체 운영정책",
   "privacy_policy@2026-10-14": "개인정보 수집·이용 동의",
   "sensitive_information@2026-10-14": "종교 관련 민감정보 처리 동의",
   "overseas_transfer@2026-10-14": "개인정보 국외 이전 동의",

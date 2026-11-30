@@ -10,7 +10,6 @@ const source = (file) => readFileSync(new URL(`../../apps/ios-native/Sources/${f
 test("actual Swift entry router preserves auth, MFA, consent and membership boundaries", () => {
   const text = source("NativeRootView.swift");
   const route = text.slice(text.indexOf("enum NativeRootRoute"), text.indexOf("struct NativeRootView"));
-  assert.ok(route.includes("resolvingEntry"));
   const cases = `
 for pending in [false, true] {
   for mfa in [false, true] {
@@ -19,18 +18,20 @@ for pending in [false, true] {
         for active in [false, true] {
           let anonymous = NativeRootRoute.resolve(loading: true, signedIn: false, consentRequired: consent, administrator: admin, activeMember: active, mfaRequired: mfa, resolvingEntry: pending)
           precondition(anonymous == .login)
-          let actual = NativeRootRoute.resolve(loading: true, signedIn: true, consentRequired: consent, administrator: admin, activeMember: active, mfaRequired: mfa, resolvingEntry: pending)
-          let expected: NativeRootRoute = pending ? .entry : mfa ? .mfa : consent ? .consent : (admin || active) ? .community : .onboarding
-          precondition(actual == expected)
+          for unavailable in [false, true] {
+            let actual = NativeRootRoute.resolve(loading: true, signedIn: true, consentRequired: consent, administrator: admin, activeMember: active, mfaRequired: mfa, resolvingEntry: pending, entryCheckFailed: unavailable)
+            let expected: NativeRootRoute = pending ? .entry : unavailable ? .entryRetry : mfa ? .mfa : consent ? .consent : (admin || active) ? .community : .onboarding
+            precondition(actual == expected)
+          }
         }
       }
     }
   }
 }
-print("64 entry/auth combinations passed")
+print("Entry route matrix passed")
 `;
   const cache = mkdtempSync(join(tmpdir(), "jaegun-entry-swift-"));
-  assert.match(execFileSync("xcrun", ["swift", "-module-cache-path", cache, "-e", route + cases], { encoding: "utf8", timeout: 60000 }), /64 entry\/auth combinations passed/);
+  assert.match(execFileSync("xcrun", ["swift", "-module-cache-path", cache, "-e", route + cases], { encoding: "utf8", timeout: 60000 }), /Entry route matrix passed/);
 });
 
 test("entry overlaps only minimal reads and keeps protected context behind exact consent", () => {
@@ -42,7 +43,6 @@ test("entry overlaps only minimal reads and keeps protected context behind exact
   assert.ok(load.indexOf('state["consent_gate_open"] as? Bool == true') < load.indexOf('api.rpc("get_my_native_context")'));
   assert.ok(load.indexOf("context = row") < load.indexOf("consentRequired = false"));
   assert.ok(session.includes("loadState(verifiedUser: identity.user)"));
-  assert.ok(session.includes("if signedIn { try await loadState() }"));
 });
 
 test("tab retention has scope isolation and hidden-tab network guards", () => {

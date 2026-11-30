@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Camera,
@@ -32,6 +32,7 @@ import {
   ResilientImage,
 } from "../components/ui";
 import { useAppData } from "../data/AppDataProvider";
+import { MAX_VIDEO_UPLOAD_MIB } from "../data/mediaUpload";
 import { BoardPostActions } from "./BoardPostActions";
 import { BoardAnonymousBlocks } from "./BoardAnonymousBlocks";
 import { BoardCommentBlockButton } from "./BoardCommentBlockButton";
@@ -183,7 +184,9 @@ export function ComposerPage() {
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, [files]);
 
-  useEffect(() => {
+  // Bind/restore the draft before displaying editable fields. A passive mount
+  // effect could otherwise reset text typed just after a lazy route appeared.
+  useLayoutEffect(() => {
     setDraftOwnerKey(operationStorageKey); setClientOperationId(crypto.randomUUID());
     setCategory(initialCategory); setTitle(""); setBody(""); setFiles([]); setSubmitting(false); setProgress(0); setLocalError(null);
     if (operationStorageKey && canPersistSensitiveClientState()) {
@@ -289,7 +292,7 @@ export function ComposerPage() {
 
         <section className="media-composer" aria-labelledby="media-heading">
           <div className="media-composer__heading">
-            <div><h2 id="media-heading">사진·영상</h2><p>{nativeMediaUploadDisabled ? "iPhone 앱 출시 안전 준비 중" : "사진 15MB, 영상 500MB 이하 · 최대 6개"}</p></div>
+            <div><h2 id="media-heading">사진·영상</h2><p>{nativeMediaUploadDisabled ? "iPhone 앱 출시 안전 준비 중" : `사진 15MB, 영상 ${MAX_VIDEO_UPLOAD_MIB}MB 이하 · 최대 6개`}</p></div>
             <span>{nativeMediaUploadDisabled ? "준비 중" : `${files.length}/6`}</span>
           </div>
           {nativeMediaUploadDisabled ? (

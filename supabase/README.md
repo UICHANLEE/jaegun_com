@@ -155,4 +155,4 @@ community-media/<organization-id>/posts/<post-id>/<file-id>.<ext>
 community-media/<organization-id>/messages/<conversation-id>/<file-id>.<ext>
 ```
 
-아바타는 이미지 5MiB, 게시물 이미지는 15MiB, 공동체 영상은 500MiB까지 허용됩니다. 비공개 객체는 `createSignedUrl`로 짧은 만료 시간을 지정해 표시하고 공개 URL을 저장하지 않습니다.
+아바타는 5MiB, 게시물 이미지는 15MiB, 새 공동체 영상은 파일당 25MiB(26,214,400바이트)까지 허용됩니다. 영상 한도는 `community-media` 버킷에서 적용하며 기존 영상 삭제나 재인코딩은 하지 않습니다. 비공개 객체는 `createSignedUrl`로 짧은 만료 시간을 지정해 표시하고 공개 URL을 저장하지 않습니다.

@@ -53,7 +53,7 @@ otp_expiry = 900
 
 [auth.email.template.recovery]
 subject = "재건 공동체 비밀번호 재설정"
-content_path = "./templates/recovery.html"
+content_path = "./supabase/templates/recovery.html"
 
 [auth.mfa]
 max_enrolled_factors = 5
@@ -73,7 +73,7 @@ file_size_limit = "500MiB"
 verify_jwt = false
 
 [functions.cleanup-media]
-verify_jwt = false
+verify_jwt = true
 
 # Called only by the scheduler and authenticated inside the handler with the
 # dedicated ACCOUNT_DELETION_WORKER_SECRET. Browser origins are rejected.
@@ -85,6 +85,20 @@ verify_jwt = false
 [functions.dispatch-event-reminders]
 verify_jwt = false
 
-# The handler validates the authenticated actor before every receipt operation.
+# These endpoints verify the live Auth actor/session inside the handler; the
+# provider webhook path uses a separate bounded shared-secret admission check.
+[functions.ai-assistant]
+verify_jwt = false
+
+[functions.meeting-access]
+verify_jwt = false
+
+[functions.provider-usage]
+verify_jwt = false
+
 [functions.finance-receipt]
+verify_jwt = false
+
+# GET discloses readiness only. POST verifies the live Supabase bearer in the handler.
+[functions.capture-apple-authorization]
 verify_jwt = false

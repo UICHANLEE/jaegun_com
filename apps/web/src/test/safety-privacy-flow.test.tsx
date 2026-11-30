@@ -315,7 +315,8 @@ describe("safety and privacy routes", () => {
   it("provides a public store-facing account deletion path before sign-in", async () => {
     renderApp("/account-deletion");
     expect(await screen.findByRole("heading", { name: "계정과 데이터 삭제 요청" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "로그인하여 삭제 요청" })).toHaveAttribute("href", "/auth");
+    expect(screen.getByText(/내 정보 → 내 정보·설정 → 계정 삭제·예약 취소.*Apple로 가입한 계정은 iPhone 앱/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "웹에서 로그인하여 삭제 요청" })).toHaveAttribute("href", "/auth");
     expect(screen.getByRole("heading", { name: "삭제되는 데이터" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "제한적으로 보존될 수 있는 데이터" })).toBeInTheDocument();
   });

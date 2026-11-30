@@ -11,7 +11,7 @@
 .community-shortcuts a:focus-visible, .manager-community-tools a:focus-visible, .community-bottom-nav a:focus-visible { outline: 3px solid var(--community-focus); outline-offset: 2px; }
 
 .app-shell--community { background:var(--community-bg); color:var(--community-ink); }
-.app-shell--community .app-main { background:var(--community-surface); }
+.app-shell--community .app-main { background:var(--community-bg); }
 .app-shell--community .mobile-global-header { background:var(--community-surface); border-bottom:1px solid var(--community-line); }
 .app-shell--community .mobile-global-header--simple { grid-template-columns:minmax(0,1fr) 44px; }
 .app-shell--community .notification-button { color:var(--community-ink); }
@@ -21,7 +21,7 @@
 .app-shell--community .bottom-nav a.active { color:var(--community-blue-ink); }
 .app-shell--community .desktop-sidebar { background:var(--community-surface); border-color:var(--community-line); }
 .app-shell--community .desktop-nav a { color:var(--community-muted); border-radius:8px; }
-.app-shell--community .desktop-nav a.active { color:var(--community-blue-ink); background:var(--community-blue-soft); }
+.app-shell--community .desktop-nav a[aria-current="page"] { color:var(--community-green-ink); background:var(--community-green-soft); }
 .app-shell--community .community-shortcuts { border-color:var(--community-line); }
 .app-shell--community .community-shortcuts a { color:var(--community-muted); border-radius:8px; font-weight:550; }
 .app-shell--community .community-shortcuts a:hover,.app-shell--community .community-shortcuts a.active { color:var(--community-blue-ink); background:var(--community-blue-soft); }
@@ -32,3 +32,83 @@
 .app-shell--community .community-skip-link { color:var(--community-on-blue); background:var(--community-blue-ink); }
 .app-shell--community a:focus-visible { outline-color:var(--community-blue); }
 .app-shell--community .demo-ribbon { color:var(--community-orange-ink); border-color:var(--community-line); background:var(--community-orange-soft); font-size:.72rem; font-weight:550; }
+
+/* Keep destinations easy to scan without competing with the page content. */
+.app-shell--community .desktop-nav a,
+.app-shell--community .community-shortcuts a {
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.app-shell--community .desktop-nav a:hover {
+  color: var(--community-blue-ink);
+  background: var(--community-blue-soft);
+}
+.app-shell--community .desktop-nav a[aria-current="page"] {
+  box-shadow: inset 3px 0 var(--community-green-ink);
+}
+.community-shortcut-count { margin-inline-start:auto; font-variant-numeric:tabular-nums; }
+.app-shell--community .desktop-nav a { min-height: 44px; font-size: .95rem; }
+.app-shell--community .page-intro { flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.app-shell--community .page-intro > div { min-width: 0; overflow-wrap: anywhere; }
+.app-shell--community .page-intro__action { max-width: 100%; min-width: 0; }
+.community-account-page { max-width: 740px; }
+.community-account-identity, .community-account-settings {
+  border: 1px solid var(--community-line);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--community-surface);
+  overflow-wrap: anywhere;
+}
+.community-account-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.community-account-identity > .avatar { flex-shrink: 0; }
+.community-account-identity > div { min-width: 0; flex: 1 1 160px; display: grid; gap: 3px; }
+.community-account-identity > div > span, .community-account-identity__action { color: var(--community-muted); font-size: .875rem; }
+.community-account-identity__action, .community-account-settings nav a { display: flex; align-items: center; gap: 8px; }
+.community-account-settings h2 { font-size: 1.125rem; }
+.community-account-settings nav { margin-block: 6px 16px; }
+.community-account-settings nav a { justify-content: space-between; min-height: 48px; padding-block: 9px; border-bottom: 1px solid var(--community-line); }
+.community-account-settings nav a svg { flex-shrink: 0; }
+.community-account-settings nav a:hover { color: var(--community-green-ink); text-decoration: underline; }
+@media (max-width: 899px) {
+  .app-shell--community .bottom-nav a svg { flex-shrink: 0; }
+  .app-shell--community .bottom-nav a { min-width: 0; padding-inline: 2px; }
+  .app-shell--community .bottom-nav a span { line-height: 1.3; }
+  .app-shell--community .mobile-global-header .brand img { flex-shrink: 0; }
+}
+.community-shortcuts__heading {
+  padding: 0 12px 2px;
+  color: var(--community-muted);
+  font-size: .72rem;
+  font-weight: 700;
+}
+.app-shell--community .community-bottom-nav a {
+  gap: 3px;
+}
+.app-shell--community .community-bottom-nav a.active {
+  font-weight: 800;
+}
+.app-shell--community .desktop-nav a:focus-visible,
+.app-shell--community .community-shortcuts a:focus-visible,
+.app-shell--community .community-bottom-nav a:focus-visible {
+  outline: 3px solid var(--community-focus);
+  outline-offset: -3px;
+}
+@media (min-width: 900px) {
+  .app-shell--community .desktop-sidebar {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .app-shell--community .desktop-nav {
+    margin-top: 28px;
+  }
+  .app-shell--community .desktop-nav,
+  .app-shell--community .community-shortcuts,
+  .app-shell--community .desktop-sidebar__account {
+    flex-shrink: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell--community .desktop-nav a,
+  .app-shell--community .community-shortcuts a {
+    transition: none;
+  }
+}

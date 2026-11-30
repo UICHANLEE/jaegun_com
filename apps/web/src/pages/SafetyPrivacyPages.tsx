@@ -1414,11 +1414,25 @@ export function ModerationQueuePage() {
   );
 }
 
-function LegalPage({ eyebrow, title, summary, children }: { eyebrow: string; title: string; summary: string; children: ReactNode }) {
+function LegalPage({ eyebrow, title, summary, versioned = false, children }: { eyebrow: string; title: string; summary: string; versioned?: boolean; children: ReactNode }) {
   return (
     <main className="legal-page">
       <header className="legal-header"><Link to="/" aria-label="재건 공동체 홈"><img src="/assets/brand-mark-tight.png" alt="" /><strong>재건 공동체</strong></Link><Link className="button button--secondary" to="/">돌아가기</Link></header>
-      <article className="legal-document"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="legal-document__summary">{summary}</p><div className="legal-document__notice"><Info weight="fill" /><span><strong>운영자 연락처</strong>{SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : <small>VITE_SUPPORT_EMAIL이 설정되지 않았습니다. 정식 출시 전 운영자 문의 주소를 반드시 설정해야 합니다.</small>}</span></div>{children}<nav aria-label="법적 문서 및 지원"><Link to="/support">고객지원</Link><Link to="/legal/privacy">개인정보 수집·이용</Link><Link to="/legal/sensitive">민감정보 처리</Link><Link to="/legal/overseas">국외 이전</Link><Link to="/legal/terms">이용약관</Link><Link to="/legal/community">공동체 운영정책</Link><Link to="/account-deletion">계정 삭제 안내</Link></nav></article>
+      <article className="legal-document">
+        <p className="eyebrow">{eyebrow}</p>
+        <h1>{title}</h1>
+        <p className="legal-document__summary">{summary}</p>
+        <div className="legal-document__notice">
+          <Info weight="fill" />
+          <span>
+            <strong>현재 운영자 연락처</strong>
+            {SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : <small>운영자 문의 주소가 아직 설정되지 않았습니다.</small>}
+            {versioned && SUPPORT_EMAIL ? <small>아래 본문은 표시된 버전의 원문입니다. 본문에 다른 주소가 적혀 있더라도 개인정보 열람·정정·삭제, 동의 철회와 이의신청은 위 연락처로 문의하세요.</small> : null}
+          </span>
+        </div>
+        {children}
+        <nav aria-label="법적 문서 및 지원"><Link to="/support">고객지원</Link><Link to="/legal/privacy">개인정보 수집·이용</Link><Link to="/legal/sensitive">민감정보 처리</Link><Link to="/legal/overseas">국외 이전</Link><Link to="/legal/terms">이용약관</Link><Link to="/legal/community">공동체 운영정책</Link><Link to="/account-deletion">계정 삭제 안내</Link></nav>
+      </article>
     </main>
   );
 }
@@ -1445,7 +1459,7 @@ function VersionedLegalDocument({
   if (!document) {
     return <LegalPage eyebrow={currentDocument.eyebrow} title={missingTitle} summary="동의 문서의 버전 URL은 내용을 바꿔 표시하지 않습니다."><section><h2>현재 공개 버전</h2><p>현재 공개된 문서는 {currentDocument.version} 버전입니다.</p><Link className="button button--primary" to={`${route}/${currentDocument.version}`}>현재 버전 열기</Link></section></LegalPage>;
   }
-  return <LegalPage eyebrow={`${document.eyebrow} · ${document.version}`} title={document.title} summary={document.summary}><LegalDocumentSections document={document} /></LegalPage>;
+  return <LegalPage eyebrow={`${document.eyebrow} · ${document.version}`} title={document.title} summary={document.summary} versioned><LegalDocumentSections document={document} /></LegalPage>;
 }
 
 export function LegalPrivacyPage() {
@@ -1472,7 +1486,12 @@ export function PublicAccountDeletionPage() {
   const { viewer } = useAppData();
   return (
     <LegalPage eyebrow="ACCOUNT DELETION" title="계정과 데이터 삭제 요청" summary="재건 공동체 계정은 앱의 계정 삭제 화면에서 본인 확인 후 직접 삭제를 예약할 수 있습니다.">
-      <section><h2>삭제 요청 방법</h2><p>{viewer ? "아래 버튼으로 계정 삭제 화면을 연 뒤 안내에 따라 본인을 확인하고 ‘계정 삭제’를 입력하세요." : "먼저 서비스에 로그인한 뒤 ‘내 정보 → 보안과 개인정보 → 계정 삭제’에서 본인을 확인하고 삭제를 예약하세요."}</p><Link className="button button--danger" to={viewer ? "/app/account" : "/auth"}>{viewer ? "계정 삭제 화면 열기" : "로그인하여 삭제 요청"}</Link></section>
+      <section>
+        <h2>삭제 요청 방법</h2>
+        <p>iPhone 앱에서는 가입할 때 사용한 방법으로 로그인한 뒤 ‘내 정보 → 내 정보·설정 → 계정 삭제·예약 취소’에서 본인을 확인하고 삭제를 예약하세요. Apple로 가입한 계정은 iPhone 앱에서 계속 진행하세요.</p>
+        <p>웹에서 이용하는 계정은 {viewer ? "아래 버튼으로 계정 삭제 화면을 열 수 있습니다." : "먼저 로그인한 뒤 계정 삭제 화면을 열 수 있습니다."}</p>
+        <Link className="button button--danger" to={viewer ? "/app/account" : "/auth"}>{viewer ? "계정 삭제 화면 열기" : "웹에서 로그인하여 삭제 요청"}</Link>
+      </section>
       <section><h2>삭제되는 데이터</h2><p>프로필, 교회 소속과 공개 명단 정보, 인증 세션과 기기 토큰, 개인 알림 설정, 업로드한 사진·영상 원본은 서버 삭제 절차에 따라 처리됩니다. 삭제 예약 후 서버가 표시한 유예기간 안에는 앱에서 요청을 취소할 수 있습니다.</p></section>
       <section><h2>제한적으로 보존될 수 있는 데이터</h2><p>다른 사용자의 안전, 분쟁 대응, 감사와 법적 의무에 필요한 신고·조치 증거는 고지된 목적과 기간 범위에서 계정 정보와 분리해 보존하거나 익명화할 수 있습니다. 다른 참여자의 대화 기록은 상대방의 이용 권리를 위해 ‘탈퇴한 회원’으로 표시될 수 있습니다.</p></section>
       <section><h2>도움이 필요한 경우</h2><p>{SUPPORT_EMAIL ? "앱에서 삭제를 요청할 수 없으면 아래 운영자 연락처로 본인 계정의 삭제 절차를 문의하세요." : "운영자 문의 주소가 아직 설정되지 않았습니다. 정식 출시 전 지원 주소를 설정해야 합니다."}</p></section>
@@ -1490,7 +1509,8 @@ export function PublicSupportPage() {
       </section>
       <section>
         <h2>로그인과 가입 승인</h2>
-        <p>Google 계정 또는 이메일 계정으로 로그인합니다. 이메일 비밀번호를 잊었다면 로그인 화면의 ‘비밀번호를 잊으셨나요?’에서 재설정 메일을 요청하세요. Google 계정의 비밀번호는 Google에서 복구해 주세요. 기존 계정에 Google 로그인을 추가할 때는 로그인 후 보안센터에서 직접 연결해야 합니다. 이름이나 이메일만으로 계정을 합치지 않습니다. 교회 가입 승인은 소속 교회의 사역자 또는 임원이 처리하며, 사역자·임원 권한은 플랫폼 관리자가 확인합니다.</p>
+        <p>웹에서는 Google 또는 이메일 계정으로 로그인합니다. iPhone 앱에 ‘Apple로 로그인’이 표시되고 이 방법으로 가입했다면, 해당 Apple 계정을 사용해 앱에서 로그인하세요. Apple로 만든 계정은 기존 Google·이메일 계정과 연결되지 않습니다.</p>
+        <p>이메일 비밀번호를 잊었다면 로그인 화면의 ‘비밀번호를 잊으셨나요?’에서 재설정 메일을 요청하세요. Google 계정의 비밀번호는 Google에서 복구해 주세요. 기존 계정에 Google 로그인을 추가할 때는 로그인 후 보안센터에서 직접 연결해야 합니다. 교회 가입 승인은 소속 교회의 사역자 또는 임원이 처리하며, 사역자·임원 권한은 플랫폼 관리자가 확인합니다.</p>
       </section>
       <section>
         <h2>신고와 사용자 차단</h2>

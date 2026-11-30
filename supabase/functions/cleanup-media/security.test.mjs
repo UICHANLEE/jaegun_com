@@ -46,4 +46,8 @@ test("worker never logs or returns storage paths and uses exact database targets
   assert.doesNotMatch(source, /console\.(?:log|info|warn|error)/);
   assert.match(source, /\.from\(item\.bucket_id\)\.remove\(\[item\.storage_path\]\)/);
   assert.doesNotMatch(source, /storage_path\s*:/);
+  assert.match(source, /headers\.get\("x-jaegun-worker-secret"\)/);
+  assert.doesNotMatch(source, /headers\.get\("authorization"\)/);
+  assert.match(source, /"service_authorize_media_cleanup", \{ p_digest: digest \}/);
+  assert.doesNotMatch(source, /Deno\.env\.get\("MEDIA_CLEANUP_WORKER_SECRET"\)/);
 });

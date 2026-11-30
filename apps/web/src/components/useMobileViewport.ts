@@ -3,7 +3,23 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { Keyboard } from "@capacitor/keyboard";
 
 /** Keep fixed app surfaces inside the keyboard-visible viewport, including Safari. */
-export function useMobileViewport() {
+export function useMobileViewport(routeKey = '') {
+  useEffect(() => {
+    const root = document.documentElement;
+    const navigation = document.querySelector<HTMLElement>('.bottom-nav');
+    if (!navigation || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const height = navigation.getBoundingClientRect().height;
+      root.style.setProperty('--mobile-navigation-height', `${Math.ceil(height)}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(navigation);
+    measure();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--mobile-navigation-height');
+    };
+  }, [routeKey]);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;

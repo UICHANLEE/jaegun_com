@@ -336,6 +336,10 @@ test("worker uses exact durable RPCs and never logs identifiers or paths", async
   assert.match(source, /service_claim_account_deletion_scheduler_nonce/);
   assert.match(source, /verifyProviderSchedulerCredential/);
   assert.match(source, /auth\.admin\.deleteUser\(claim\.user_id, false\)/);
+  const providerRevocation = source.indexOf("await revokeStoredAppleAuthorization(client, claim.user_id)");
+  const hardDelete = source.indexOf("await client.auth.admin.deleteUser(claim.user_id, false)");
+  assert.ok(providerRevocation >= 0 && providerRevocation < hardDelete);
+  assert.match(source.slice(providerRevocation, hardDelete), /catch\s*\{[^}]*totals\.retryRequired \+= 1;\s*return;\s*\}/);
   assert.match(source, /auth\.admin\.getUserById\(claim\.user_id\)/);
   assert.match(source, /request\.headers\.has\("origin"\)/);
   assert.doesNotMatch(source, /JSON\.stringify\([^\n]*(?:requestId|userId|storagePath)/);

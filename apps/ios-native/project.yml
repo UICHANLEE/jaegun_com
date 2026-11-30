@@ -11,7 +11,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "2"
+    CURRENT_PROJECT_VERSION: "7"
     SUPABASE_URL: "https://opwzujhfsxqaivtbjewg.supabase.co"
 targets:
   JaegunNative:
@@ -21,17 +21,19 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: 재건 공동체
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         SUPABASE_URL: "$(SUPABASE_URL)"
         SUPABASE_PUBLIC_KEY: "$(SUPABASE_PUBLIC_KEY)"
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        NSCameraUsageDescription: 행사 QR 출석 확인, 화상회의, 게시글·대화 및 비공개 영수증 촬영에 카메라를 사용합니다.
-        NSMicrophoneUsageDescription: 사용자가 참여한 화상회의와 영상 촬영에 마이크를 사용합니다.
+        NSCameraUsageDescription: 행사 QR 출석 확인, 게시글·대화 및 비공개 영수증 촬영에 카메라를 사용합니다.
+        NSMicrophoneUsageDescription: 영상 촬영에 마이크를 사용합니다.
         NSPhotoLibraryUsageDescription: 게시글·대화 및 비공개 영수증에 첨부할 사진과 영상을 선택합니다.
-        UIBackgroundModes: [audio, voip]
     sources:
-      - Sources
+      - path: Sources
+        excludes: [NativeMeetingViews.swift, NativeLiveViews.swift]
       - path: Resources
         buildPhase: resources
         excludes: [BibleKRV]

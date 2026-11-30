@@ -37,12 +37,17 @@ private enum NativeKeychain {
     @Published var signedIn = false
     @Published var loading = false
     @Published private(set) var resolvingEntry = false
+    @Published private(set) var entryCheckFailed = false
     @Published var error: String?
     @Published var consentRequired = true
     @Published var context: [String: Any] = [:]
     @Published var requiredDocuments: [[String: Any]] = []
     @Published var mfaChallengeRequired = false
     @Published var enrolledLoginFactors: [[String: Any]] = []
+    @Published private(set) var appleLoginAvailable = false
+    @Published private(set) var verifiedAppleIdentity = false
+    @Published private(set) var verifiedGoogleIdentity = false
+    private var appleChallenge: (nonce: String, state: String, epoch: UUID, actor: String?)?
     private var verifiedActorID: String?
     let api = NativeAPI()
     private var authSession: ASWebAuthenticationSession?
@@ -57,26 +62,29 @@ private enum NativeKeychain {
     }
 
     func restore() async {
-        guard !loading else { return }
+        // The system Apple sheet can reactivate the scene before its callback.
+        // A concurrent restore would set loading and discard that callback.
+        guard !loading, appleChallenge == nil else { return }
         loading = true; error = nil
         defer { loading = false }
+        defer { resolvingEntry = false }
         do {
             api.tokens = try NativeKeychain.read()
             if api.tokens != nil {
+                if !signedIn { resolvingEntry = true; signedIn = true }
                 // A foreground transition still verifies identity and consent on the
                 // server, but must not rotate an otherwise valid token every time.
                 if let token = api.tokens, token.expiresAt.timeIntervalSinceNow < 60 {
                     try await api.refresh()
                 }
-                signedIn = true
+                try await loadState()
+            } else {
+                appleLoginAvailable = await checkAppleLoginAvailability()
             }
-            // Login does not display legal documents. Fetch them after identity is
-            // established, not on the unauthenticated launch critical path.
-            if signedIn { try await loadState() }
         } catch {
             self.error = error.localizedDescription
             // A network failure is not logout. Never erase refresh credentials on timeout.
-            context = [:]; consentRequired = true
+            if signedIn { failEntryCheck() }
         }
     }
 
@@ -105,6 +113,83 @@ private enum NativeKeychain {
 
     func reauthenticateForAccountDeletion() async -> Bool {
         await googleAuthentication(reauthenticate: true, accountDeletion: true)
+    }
+
+    func prepareAppleRequest(_ request: ASAuthorizationAppleIDRequest, reauthenticate: Bool) {
+        let actor = reauthenticate ? verifiedActorID : nil
+        appleChallenge = nil
+        guard !loading,
+              reauthenticate ? (signedIn && verifiedAppleIdentity && actor != nil) : (!signedIn && appleLoginAvailable) else { return }
+        do {
+            let nonce = try randomString()
+            let state = try randomString()
+            request.requestedScopes = [.email]
+            request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+            request.state = state
+            appleChallenge = (nonce, state, epoch, actor)
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func completeAppleRequest(_ result: Result<ASAuthorization, Error>, reauthenticate: Bool) async {
+        guard let challenge = appleChallenge, challenge.epoch == epoch, !loading,
+              reauthenticate == (challenge.actor != nil) else { return }
+        appleChallenge = nil
+        loading = true
+        defer { loading = false }
+        let candidate = NativeAPI()
+        var adopted = false
+        do {
+            let authorization = try result.get()
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  credential.state == challenge.state,
+                  let data = credential.identityToken, let token = String(data: data, encoding: .utf8), !token.isEmpty,
+                  let codeData = credential.authorizationCode, let code = String(data: codeData, encoding: .utf8), !code.isEmpty else {
+                throw NativeAPIError.invalidData
+            }
+            let tokens = try await candidate.authenticate(grant: "id_token", body: ["provider": "apple", "id_token": token, "nonce": challenge.nonce])
+            candidate.tokens = tokens
+            let identity = try await candidate.authenticatedIdentity()
+            guard challenge.epoch == epoch, challenge.actor == nil || identity.id == challenge.actor,
+                  Self.hasIdentity("apple", subject: credential.user, in: identity.user) else {
+                throw NativeAPIError.security("Apple 계정이 현재 계정과 일치하지 않습니다. 기존 계정은 유지됩니다.")
+            }
+            _ = try await candidate.invokeFunction("capture-apple-authorization", body: ["authorization_code": code])
+            guard challenge.epoch == epoch else { throw NativeAPIError.sessionExpired }
+            try NativeKeychain.save(tokens)
+            adopted = true
+            epoch = UUID()
+            if !reauthenticate { context = [:]; privacy = [:]; consentRequired = true }
+            api.tokens = tokens
+            signedIn = true
+            try await loadState(verifiedUser: identity.user)
+        } catch {
+            if adopted { context = [:]; privacy = [:]; consentRequired = true }
+            else if candidate.tokens != nil { try? await candidate.logout() }
+            guard (error as? ASAuthorizationError)?.code != .canceled else { return }
+            self.error = (error as? NativeAPIError)?.localizedDescription
+                ?? "Apple 인증을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    private static func hasIdentity(_ provider: String, subject: String? = nil, in user: [String: Any]) -> Bool {
+        (user["identities"] as? [[String: Any]])?.contains { identity in
+            guard identity["provider"] as? String == provider else { return false }
+            guard let subject else { return true }
+            return identity["id"] as? String == subject
+                || (identity["identity_data"] as? [String: Any])?["sub"] as? String == subject
+        } == true
+    }
+
+    private func checkAppleLoginAvailability() async -> Bool {
+        do {
+            let value = try await api.request(path: "/auth/v1/settings", authenticated: false)
+            guard let settings = value as? [String: Any],
+                  let providers = settings["external"] as? [String: Any], providers["apple"] as? Bool == true,
+                  try await validatedDocuments().allSatisfy({ $0["version"] as? String == NativeConsentContract.appleVersion }) else { return false }
+            let status = try await api.request(path: "/functions/v1/capture-apple-authorization", authenticated: false)
+            return (status as? [String: Any])?["ready"] as? Bool == true
+        } catch { return false }
     }
 
     private func googleAuthentication(reauthenticate: Bool, accountDeletion: Bool = false) async -> Bool {
@@ -221,6 +306,9 @@ private enum NativeKeychain {
             try NativeKeychain.delete()
             epoch = UUID(); api.tokens = nil; signedIn = false; context = [:]; privacy = [:]; consentRequired = true
             mfaChallengeRequired = false; enrolledLoginFactors = []; verifiedActorID = nil
+            verifiedAppleIdentity = false; verifiedGoogleIdentity = false; appleChallenge = nil
+            entryCheckFailed = false; requiredDocuments = []
+            appleLoginAvailable = await checkAppleLoginAvailability()
             if serverFailed { error = "이 기기에서는 로그아웃했습니다. 네트워크 문제로 서버 세션 종료는 확인하지 못했습니다." }
         } catch { self.error = error.localizedDescription }
     }
@@ -292,7 +380,14 @@ private enum NativeKeychain {
             return
         }
         resolvingEntry = context.isEmpty
-        defer { resolvingEntry = false }
+        var entryVerified = false
+        defer {
+            if generation == epoch {
+                if entryVerified { entryCheckFailed = false }
+                else { failEntryCheck() }
+            }
+            resolvingEntry = false
+        }
         // Only minimal self-service/legal reads run concurrently. Protected
         // context still waits for verified identity, MFA and exact consent checks.
         async let documentsRequest = validatedDocuments()
@@ -302,9 +397,13 @@ private enum NativeKeychain {
               let actor = user["id"] as? String, UUID(uuidString: actor) != nil, user["is_anonymous"] as? Bool != true else { throw NativeAPIError.sessionExpired }
         guard generation == epoch else { return }
         verifiedActorID = actor
+        verifiedAppleIdentity = Self.hasIdentity("apple", in: user)
+        verifiedGoogleIdentity = Self.hasIdentity("google", in: user)
         enrolledLoginFactors = NativeLoginAssurance.verifiedFactors(user)
         mfaChallengeRequired = !enrolledLoginFactors.isEmpty && !NativeLoginAssurance.hasAAL2(api.tokens?.accessToken ?? "")
-        if mfaChallengeRequired { context = [:]; privacy = [:]; return }
+        if mfaChallengeRequired {
+            context = [:]; privacy = [:]; entryVerified = true; return
+        }
         // Both endpoints are deliberately minimal self-service reads, available
         // before consent. Protected context remains strictly after both checks.
         let (documents, state) = try await (documentsRequest, privacyRequest)
@@ -313,7 +412,7 @@ private enum NativeKeychain {
         guard generation == epoch, let state = state as? [String: Any] else { throw NativeAPIError.invalidData }
         privacy = state
         guard state["consent_gate_open"] as? Bool == true else {
-            context = [:]; consentRequired = true; return
+            context = [:]; consentRequired = true; entryVerified = true; return
         }
         let contextValue = try await api.rpc("get_my_native_context")
         guard generation == epoch else { return }
@@ -323,6 +422,12 @@ private enum NativeKeychain {
         // between an open consent gate and the protected context response.
         context = row
         consentRequired = false
+        entryVerified = true
+    }
+
+    private func failEntryCheck() {
+        context = [:]; privacy = [:]; requiredDocuments = []
+        consentRequired = true; entryCheckFailed = true
     }
 
     private func verifiedUserResponse(_ user: [String: Any]?) async throws -> Any {
@@ -389,6 +494,8 @@ private enum NativeOAuthDiagnostics {
 }
 
 enum NativeConsentContract {
+    static let appleVersion = "2026-11-23"
+
     static func confirmationMatches(documents: [[String: Any]], acceptedIDs: Set<String>, ageConfirmed: Bool) -> Bool {
         let parsed = documents.compactMap(NativeLegalDocument.init)
         let expected: Set<String> = ["privacy_policy", "sensitive_information", "overseas_transfer", "terms_of_service", "community_guidelines"]
@@ -396,15 +503,20 @@ enum NativeConsentContract {
             && Set(parsed.map(\.id)).count == 5 && acceptedIDs == Set(parsed.map(\.id))
     }
     static func validate(remote: [[String: Any]], bundled local: [[String: Any]], now: Date = Date()) throws -> [[String: Any]] {
-        guard local.count == 5, remote.count == 5 else { throw NativeAPIError.security("필수 동의 문서 구성을 확인하지 못했습니다.") }
         let expectedKeys: Set<String> = ["privacy_policy", "sensitive_information", "overseas_transfer", "terms_of_service", "community_guidelines"]
-        guard Set(remote.compactMap { $0["document_key"] as? String }) == expectedKeys,
-              Set(local.compactMap { $0["key"] as? String }) == expectedKeys else { throw NativeAPIError.security("필수 동의 문서 구성이 변경되었습니다.") }
+        guard remote.count == 5, Set(remote.compactMap { $0["document_key"] as? String }) == expectedKeys,
+              let version = remote.first?["version"] as? String, version == "2026-10-14" || version == appleVersion,
+              remote.allSatisfy({ $0["version"] as? String == version }) else {
+            throw NativeAPIError.security("필수 동의 문서 구성이 변경되었습니다.")
+        }
+        let bundledVersion = local.filter { $0["version"] as? String == version }
+        guard bundledVersion.count == 5, Set(bundledVersion.compactMap { $0["key"] as? String }) == expectedKeys else {
+            throw NativeAPIError.security("필수 동의 문서 구성을 확인하지 못했습니다.")
+        }
         let routes = ["privacy_policy": "privacy", "sensitive_information": "sensitive", "overseas_transfer": "overseas", "terms_of_service": "terms", "community_guidelines": "community"]
         for row in remote {
             guard let key = row["document_key"] as? String,
-                  let own = local.first(where: { $0["key"] as? String == key }),
-                  let version = own["version"] as? String,
+                  let own = bundledVersion.first(where: { $0["key"] as? String == key }),
                   row["version"] as? String == version,
                   row["title"] as? String == own["title"] as? String,
                   row["content_sha256"] as? String == own["sha256"] as? String,

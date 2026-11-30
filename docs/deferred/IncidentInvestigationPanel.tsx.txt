@@ -1,0 +1,86 @@
+// Archived draft; no active application import or broad incident endpoint.
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useAppData } from '../data/AppDataProvider';
+import { supabase } from '../data/supabase';
+
+export function incidentWindowError(report: string, reason: string, from: string, to: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(report)) return '유효한 신고 사건 번호를 입력하세요.';
+  if (reason.trim().length < 10 || reason.trim().length > 2000) return '구체적인 조사 사유를 10–2000자로 입력하세요.';
+  const start = Date.parse(from), end = Date.parse(to);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end - start > 86400000) return '시작·종료를 확인하세요. 조회 범위는 최대 24시간입니다.';
+  return '';
+}
+function message(error: unknown) {
+  const raw = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? '');
+  if (raw.includes('recent_google_authentication_required')) return 'Google 본인 확인 후 다시 조회하세요.';
+  if (raw.includes('not_enabled') || raw.includes('PGRST202') || raw.includes('schema cache')) return '사전 안내·동의와 지정 관리자 설정 전에는 사용할 수 없습니다.';
+  if (raw.includes('disclosure') || raw.includes('conflicted')) return '사전 안내·동의 또는 사건의 이해충돌 조건을 확인하세요. 과거 자료는 소급 조회하지 않습니다.';
+  if (raw.includes('too_many_messages')) return '200건을 넘었습니다. 조회 기간을 더 좁혀 주세요.';
+  if (raw.includes('window') || raw.includes('scope')) return '신고된 자료 시각을 포함하는 전후 12시간 이내로 기간을 지정하세요.';
+  return '조사 자료를 불러오지 못했습니다. 사건 상태와 접근 권한을 확인하세요.';
+}
+
+export function IncidentInvestigationPanel() {
+  const app = useAppData();
+  const actor = JSON.stringify([app.viewer?.profile.id, app.mode, app.consentGateOpen]);
+  const [report, setReport] = useState(''), [reason, setReason] = useState('');
+  const [from, setFrom] = useState(''), [to, setTo] = useState('');
+  const [enabled, setEnabled] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [resultOwner, setResultOwner] = useState('');
+  const generation = useRef(0), inFlight = useRef(false), currentActor = useRef(actor);
+  currentActor.current = actor;
+  useEffect(() => {
+    generation.current++; setEnabled(false); setResult(null); setBusy(false); setReport(''); setReason(''); setFrom(''); setTo(''); setError('');
+  }, [actor]);
+  useEffect(() => {
+    const hide = () => { if (document.hidden) { generation.current++; setResult(null); setBusy(false); } };
+    document.addEventListener('visibilitychange', hide);
+    return () => { generation.current++; document.removeEventListener('visibilitychange', hide); };
+  }, []);
+  useEffect(() => {
+    if (!result) return;
+    const ttl = Math.max(0, Math.min(60, Number(result.view_ttl_seconds) || 0));
+    const timer = setTimeout(() => setResult(null), ttl * 1000);
+    return () => clearTimeout(timer);
+  }, [result]);
+  const validation = incidentWindowError(report, reason, from, to);
+  async function request(investigate: boolean) {
+    if (inFlight.current || !supabase || !app.viewer || app.mode !== 'supabase' || !app.consentGateOpen) return;
+    if (investigate && (!enabled || validation)) { setError(validation || '먼저 조사 기능 연결 상태를 확인하세요.'); return; }
+    inFlight.current = true; const epoch = ++generation.current; const owner = actor;
+    setBusy(true); setError(''); setResult(null);
+    try {
+      const response = investigate
+        ? await supabase.rpc('admin_investigate_incident', { p_report_id: report, p_reason: reason.trim(), p_from: new Date(from).toISOString(), p_to: new Date(to).toISOString() })
+        : await supabase.rpc('admin_incident_investigation_status');
+      if (response.error) throw response.error;
+      if (generation.current !== epoch || currentActor.current !== owner || document.hidden) return;
+      if (investigate) { setResultOwner(owner); setResult(response.data); }
+      else { setEnabled(response.data?.enabled === true); if (response.data?.enabled !== true) setError('사전 안내·동의와 지정 관리자 설정 전에는 사용할 수 없습니다.'); }
+    } catch (failure) { if (generation.current === epoch && currentActor.current === owner) setError(message(failure)); }
+    finally { inFlight.current = false; if (generation.current === epoch) setBusy(false); }
+  }
+  function edit(set: (value: string) => void, value: string) { set(value); setResult(null); setError(''); }
+  function submit(event: FormEvent) { event.preventDefault(); void request(true); }
+  return <section className="card" aria-label="사건 기반 제한 조사">
+    <h2>사건 기반 제한 조사</h2>
+    <p>지정된 최고 관리자 1명만 최근 Google 인증 후 조회합니다. 실제 신고 사건·사유·기간을 기록하며, 신고된 대화에서 최대 24시간·200건만 확인합니다.</p>
+    <p>사전 안내·동의 이전 자료와 개인 QT는 제외합니다. 삭제된 본문은 복구하지 않으며 이미 제출된 신고 증거만 남을 수 있습니다. 조회 결과는 최대 60초 후 지워집니다.</p>
+    <button type="button" disabled={busy} onClick={() => void request(false)}>조사 기능 연결 확인</button>
+    <form onSubmit={submit}>
+      <fieldset disabled={busy}>
+        <legend>조회할 신고 사건</legend>
+        <label>신고 사건 번호<input value={report} onChange={e => edit(setReport, e.target.value)} autoComplete="off" /></label>
+        <label>사건 조사 사유<textarea minLength={10} maxLength={2000} value={reason} onChange={e => edit(setReason, e.target.value)} /></label>
+        <label>조사 시작 (기기 현지 시간)<input type="datetime-local" value={from} onChange={e => edit(setFrom, e.target.value)} /></label>
+        <label>조사 종료 (기기 현지 시간)<input type="datetime-local" value={to} onChange={e => edit(setTo, e.target.value)} /></label>
+        <p>신고된 자료 시각을 포함하는 전후 12시간 이내로 지정하세요. 방·회원 전체 검색은 지원하지 않습니다.</p>
+        <button type="submit" disabled={!enabled || !!validation}>사유 기록 후 사건 조회</button>
+      </fieldset>
+    </form>
+    {busy ? <p role="status">서버 권한을 확인하고 있습니다.</p> : null}
+    {error ? <p role="alert">{error}</p> : null}
+    {result && resultOwner === actor ? <section aria-label="사건 조회 결과"><h3>사건 조회 결과</h3><button type="button" onClick={() => setResult(null)}>조회 결과 닫기</button><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(result, null, 2)}</pre></section> : null}
+  </section>;
+}

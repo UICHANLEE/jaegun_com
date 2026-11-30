@@ -5,7 +5,7 @@ deletion. It verifies the caller's current Supabase access token with Auth and
 then requires one of:
 
 - an already verified `aal2` access token; or
-- an ordinary authenticated session with a Google identity and a signed
+- an ordinary authenticated session with a Google or Apple identity and a signed
   `amr` OAuth authentication event no more than five minutes old; or
 - the current account password, checked with a separate, non-persistent anon
   Auth client whose returned user ID must match the caller.
@@ -22,6 +22,9 @@ OAuth freshness is read only from the exact Auth-verified bearer JWT, whose
 issuance/expiry and OAuth `amr.timestamp` must match the verified actor/session.
 Refreshing an old session does not renew its OAuth AMR freshness. User metadata,
 client reauthentication flags and global `user.last_sign_in_at` are not proof.
+OAuth AMR does not name a provider: the function rejects social proof if an
+identity other than Google, Apple or email is linked. The separate Google-only
+management authorization is unchanged.
 See [Supabase JWT claims](https://supabase.com/docs/guides/auth/jwt-fields).
 For reauthentication, the app starts a new provider login bound to the expected
 current actor and rejects another account at callback; the user then confirms
@@ -84,7 +87,7 @@ node --test supabase/functions/request-account-deletion/security.test.mjs
 ```
 
 Before deployment, also run the local Supabase stack and exercise an AAL1
-password request, an AAL2 request, fresh Google OAuth requests, and expired
-OAuth/refresh-only failures against the migrated database. Do not deploy this
-function before the service-only RPC exists and its execute grant is restricted
-to `service_role`.
+password request, an AAL2 request, fresh Google and native Apple OAuth
+requests, and expired OAuth/refresh-only failures against the migrated database.
+Do not deploy this function before the service-only RPC exists and its execute
+grant is restricted to `service_role`.

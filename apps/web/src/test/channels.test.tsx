@@ -16,7 +16,10 @@ vi.mock("../data/supabase", () => ({supabase: {
   removeChannel:vi.fn(), storage:{from:()=>({remove:remote.remove})},
 }}));
 vi.mock("../data/channels", async (original) => ({...await original<object>(), fetchChannels:remote.fetch, fetchChannelThread:remote.thread, channelCommand:remote.command, channelRichCommand:remote.rich, updateCommunityChannel:remote.update}));
-vi.mock("../data/mediaUpload", () => ({uploadCommunityFile:remote.upload}));
+vi.mock(import("../data/mediaUpload"), async (original) => ({
+  ...await original(),
+  uploadCommunityFile: remote.upload,
+}));
 vi.mock("../components/SafetyControls", () => ({ReportActionLink: () => <a href="/report">신고</a>, BlockUserControl: () => <button>차단</button>}));
 import { ChannelPage } from "../pages/ChannelPages";
 

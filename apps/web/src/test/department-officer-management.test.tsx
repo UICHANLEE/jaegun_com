@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+// Preserve regression coverage of retained post-v1 implementations. The shipping
+// core gate is exercised separately, without this test-only override.
+vi.mock('../releaseScope', () => ({ CORE_V1: false, isDeferredV1Path: () => false }));
 import App from "../App";
 import { AppDataProvider } from "../data/AppDataProvider";
 import { canManageDepartmentOfficers, normalizeChurchDepartments } from "../data/departmentGovernance";

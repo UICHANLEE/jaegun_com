@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+// Preserve regression coverage of retained post-v1 implementations. The shipping
+// core gate is exercised separately, without this test-only override.
+vi.mock('../releaseScope', () => ({ CORE_V1: false, isDeferredV1Path: () => false }));
 import App from "../App";
 import { AppDataProvider } from "../data/AppDataProvider";
 import { createDemoState, DEMO_VIEWER } from "../data/seed";

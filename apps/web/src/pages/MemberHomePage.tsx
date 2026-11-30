@@ -1,17 +1,20 @@
-import { useState } from "react";
-import { ArrowCounterClockwise, CaretRight, Church, SlidersHorizontal } from "@phosphor-icons/react";
-import { Link } from "react-router-dom";
+import { useRef, useState, type ReactNode } from "react";
+import { ArrowCounterClockwise, SlidersHorizontal } from "@phosphor-icons/react";
+import { Link, useOutletContext } from "react-router-dom";
 import { useAppData } from "../data/AppDataProvider";
 import { HomeWidgetEditor } from "../components/home/HomeWidgetEditor";
 import { HomeFeedWidget, HomeGroupsWidget, HomeNoticeWidget, HomeScheduleWidget } from "../components/home/HomeWidgets";
 import { HOME_WIDGET_IDS, type HomeWidgetId } from "../components/home/homeWidgetTypes";
 import { useHomeWidgetLayout } from "../components/home/useHomeWidgetLayout";
 import "./member-community-home.css";
-import { FaithHomeWidget } from "./FaithPages";
-import { LiveHomeBanner } from "./LiveHomeBanner";
+
+const issueDate = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric",
+});
+const issueWeekday = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", weekday: "short" });
 
 const HOME_WIDGET_COMPONENTS = {
-  faith: FaithHomeWidget,
+  faith: () => null,
   notice: HomeNoticeWidget,
   feed: HomeFeedWidget,
   groups: HomeGroupsWidget,
@@ -30,16 +33,25 @@ export function MemberHomePage() {
 
 function MemberHomeLayout({ scope }: { scope: string | null }) {
   const { viewer, organizations } = useAppData();
+  const mobileTools = useOutletContext<ReactNode>();
   const { layout, saveLayout } = useHomeWidgetLayout(scope);
   const [draft, setDraft] = useState<HomeWidgetId[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
   const church = organizations.find((organization) => organization.id === viewer?.membership?.organizationId);
-  const visibleWidgets = draft ?? layout;
+  const coreLayout = layout.filter(id => id !== 'faith');
+  const visibleWidgets = draft ?? (coreLayout.length ? coreLayout : ['notice', 'feed', 'schedule'] as HomeWidgetId[]);
+  const today = new Date();
+
+  function closeEditor() {
+    setDraft(null);
+    editButton.current?.focus();
+  }
 
   function saveHome() {
     if (!draft) return;
     const persisted = saveLayout(draft);
-    setDraft(null);
+    closeEditor();
     setStatus(persisted
       ? "홈 구성을 이 기기에 저장했습니다."
       : "현재 화면에 적용했습니다. 이 기기에는 저장하지 못했습니다.");
@@ -47,30 +59,32 @@ function MemberHomeLayout({ scope }: { scope: string | null }) {
 
   return (
     <div className={`member-home-page${draft ? " member-home-page--editing" : ""}`}>
-      <LiveHomeBanner />
       <header className="member-home-heading">
-        <div>
-          <h1>홈</h1>
-          {church ? (
-            <nav className="member-home-church" aria-label="소속 공동체">
-              <Link to={`/app/churches/${church.id}`}><Church /><span>{church.name}</span><CaretRight /></Link>
-              <span>{church.presbytery}</span>
-            </nav>
-          ) : null}
+        <div className="member-home-masthead">
+          <img src="/assets/brand-mark-tight.png" width="34" height="44" alt="" />
+          <h1>{church ? <Link to={`/app/churches/${church.id}`}>{church.name}</Link> : "재건 공동체"}</h1>
+          <span className="member-home-edition">공동체 주보</span>
         </div>
-        <button
-          className="member-home-edit-button"
-          type="button"
-          aria-expanded={draft !== null}
-          aria-controls="home-widget-editor"
-          onClick={() => {
-            setStatus(null);
-            setDraft(draft ? null : [...layout]);
-          }}
-        >
-          {draft ? <ArrowCounterClockwise /> : <SlidersHorizontal />}
-          {draft ? "편집 취소" : "홈 편집"}
-        </button>
+        <div className="member-home-issue">
+          <time dateTime={today.toISOString()}>{issueDate.format(today)} ({issueWeekday.format(today)})</time>
+          <div className="member-home-tools">
+            <button
+              ref={editButton}
+              className="member-home-edit-button"
+              type="button"
+              aria-expanded={draft !== null}
+              aria-controls={draft ? "home-widget-editor" : undefined}
+              onClick={() => {
+                setStatus(null);
+                setDraft(draft ? null : [...visibleWidgets]);
+              }}
+            >
+              {draft ? <ArrowCounterClockwise aria-hidden="true" /> : <SlidersHorizontal aria-hidden="true" />}
+              {draft ? "편집 취소" : "홈 편집"}
+            </button>
+            {mobileTools}
+          </div>
+        </div>
       </header>
 
       {status ? <p className="member-home-status" role="status">{status}</p> : null}
@@ -80,8 +94,8 @@ function MemberHomeLayout({ scope }: { scope: string | null }) {
             layout={draft}
             onChange={setDraft}
             onSave={saveHome}
-            onCancel={() => setDraft(null)}
-            onReset={() => setDraft([...HOME_WIDGET_IDS])}
+            onCancel={closeEditor}
+            onReset={() => setDraft(HOME_WIDGET_IDS.filter(id => id !== 'faith'))}
           />
           <div className="member-home-preview-label"><span>미리보기</span><small>저장 전에는 기존 구성을 변경하지 않습니다.</small></div>
         </div>

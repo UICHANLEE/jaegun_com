@@ -1,6 +1,9 @@
 -- Run in a rollback transaction. Synthetic accounts only; never records consent
 -- for real people. The same test can be prefixed with the migration for preflight.
 begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions,pg_catalog;
+select plan(1);
 do $$
 declare
   v_admin uuid := gen_random_uuid();
@@ -26,7 +29,7 @@ begin
     (v_admin,'native-perf-'||v_admin::text||'@example.invalid','{"display_name":"Synthetic performance fixture"}'),
     (v_new_user,'native-perf-'||v_new_user::text||'@example.invalid','{"display_name":"Synthetic no-consent fixture"}');
   insert into public.platform_admins(user_id,note) values (v_admin,'Rollback-only native performance test');
-  select id into v_org from public.organizations where status='active' order by id limit 1;
+  update public.organizations set status='active' where slug='jaegun-bupyeong' returning id into v_org;
   if v_org is null then raise exception 'active_organization_fixture_required'; end if;
   perform set_config('request.jwt.claim.sub',v_admin::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin,'role','authenticated')::text,true);
@@ -70,4 +73,6 @@ begin
 end;
 $$;
 select current_setting('test.native_context_metrics')::jsonb as results;
+select pass('lightweight context preserves actor scope and consent enforcement');
+select * from finish();
 rollback;

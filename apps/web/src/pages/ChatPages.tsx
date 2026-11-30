@@ -25,6 +25,7 @@ import {
 } from "../components/SafetyControls";
 import { useAppData } from "../data/AppDataProvider";
 import { loadSafetyPrivacyState } from "../data/safetyPrivacy";
+import { CORE_V1 } from '../releaseScope';
 import {
   getUgcSubmissionErrorMessage,
   IOS_NATIVE_MEDIA_UPLOAD_NOTICE,
@@ -136,7 +137,8 @@ export function ChatListPage() {
     <div className="page chat-list-page">
       <div className="chat-list-page__content" inert={newChatOpen}>
         <nav className="channel-tabs" aria-label="소통 유형"><Link to="/app/chats/channels">채널</Link><Link to="/app/chats" aria-current="page">개인 대화</Link></nav>
-        <PageIntro eyebrow="DIRECT MESSAGE" title="채팅" description="공동체 안에서 필요한 이야기를 안전하게 나눠요." action={hasMembership ? <button ref={newChatTriggerRef} className="button button--primary" type="button" onClick={() => setNewChatOpen(true)}><Plus weight="bold" /> 새 대화</button> : undefined} />
+        <PageIntro eyebrow="재건 공동체" title="채팅" description="개인 대화와 교회 채널에서 소식을 나누세요." action={!CORE_V1 && hasMembership ? <Link className="button button--primary" to="/app/chats/whispers">채팅 참여</Link> : undefined} />
+        {hasMembership ? <button ref={newChatTriggerRef} className="button button--secondary" type="button" onClick={() => setNewChatOpen(true)}><Plus weight="bold" /> 새 대화</button> : null}
         <div className="chat-list-card">
           <div className="chat-list-card__heading"><strong>대화 {conversations.length}</strong>{unreadTotal ? <span>읽지 않음 {unreadTotal}</span> : <span>모두 읽음</span>}</div>
           <label className="search-field">

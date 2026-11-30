@@ -9,6 +9,8 @@ import { canManageDepartmentOfficers } from "./data/departmentGovernance";
 import { isSupabaseConfigured } from "./data/supabase";
 import { isSupportContactConfigured } from "./data/runtimeConfig";
 import { NativeConnectivityBanner } from "./native/NativeConnectivityBanner";
+import { CORE_V1, isDeferredV1Path } from './releaseScope';
+import { CoreManagementHome, DeferredFeaturePage } from './components/CoreReleasePages';
 
 const LoginPage = lazy(() => import("./pages/AuthPages").then((module) => ({ default: module.LoginPage })));
 const SignupPage = lazy(() => import("./pages/AuthPages").then((module) => ({ default: module.SignupPage })));
@@ -27,6 +29,10 @@ const ChatListPage = lazy(() => import("./pages/ChatPages").then((module) => ({ 
 const ChannelPage = lazy(() => import("./pages/ChannelPages").then((module) => ({ default: module.ChannelPage })));
 const AIAssistantPage = lazy(() => import("./pages/AIAssistantPage").then((module) => ({ default: module.AIAssistantPage })));
 const ConversationPage = lazy(() => import("./pages/ChatPages").then((module) => ({ default: module.ConversationPage })));
+const GameWhisperLobbyPage = lazy(() => import('./pages/GameWhisperPages').then(m => ({ default: m.GameWhisperLobbyPage })));
+const GameWhisperRoomPage = lazy(() => import('./pages/GameWhisperPages').then(m => ({ default: m.GameWhisperRoomPage })));
+const GameWhisperOperatorPage = lazy(() => import('./pages/GameWhisperPages').then(m => ({ default: m.GameWhisperOperatorPage })));
+const GameWhisperOperatorRoomPage = lazy(() => import('./pages/GameWhisperPages').then(m => ({ default: m.GameWhisperOperatorRoomPage })));
 const ChurchDirectoryPage = lazy(() => import("./pages/ChurchPages").then((module) => ({ default: module.ChurchDirectoryPage })));
 const ChurchDetailPage = lazy(() => import("./pages/ChurchPages").then((module) => ({ default: module.ChurchDetailPage })));
 const EventCalendarPage = lazy(() => import("./pages/EventPages").then((module) => ({ default: module.EventCalendarPage })));
@@ -112,11 +118,12 @@ function DepartmentOfficersOnly({ children }: { children: ReactNode }) {
 function RoleLandingRedirect() {
   const { viewer } = useAppData();
   const branch = resolveAppBranch(viewer);
-  return <Navigate to={branch === "member" ? "/app/home" : branch === "governance_delegate" ? "/manage/organization" : "/manage/home"} replace />;
+  return <Navigate to={CORE_V1 || branch === "member" ? "/app/home" : branch === "governance_delegate" ? "/manage/organization" : "/manage/home"} replace />;
 }
 
 function ManagementHomeRoute() {
   const { viewer } = useAppData();
+  if (CORE_V1) return <CoreManagementHome />;
   return resolveAppBranch(viewer) === "governance_delegate"
     ? <Navigate to="/manage/organization" replace />
     : <ManagerDashboardPage />;
@@ -296,6 +303,8 @@ function AuthenticatedRoutes() {
             <Route path="/app/chats/channels" element={<MemberOnly><ChannelPage /></MemberOnly>} />
             <Route path="/app/chats/channels/:channelId" element={<MemberOnly><ChannelPage /></MemberOnly>} />
             <Route path="/app/chats/:conversationId" element={<ConversationPage />} />
+            <Route path="/app/chats/whispers" element={<MemberOnly><GameWhisperLobbyPage /></MemberOnly>} />
+            <Route path="/app/chats/whispers/:gameId/:roomId" element={<MemberOnly><GameWhisperRoomPage /></MemberOnly>} />
             <Route path="/app/churches" element={<ChurchDirectoryPage />} />
             <Route path="/app/churches/:organizationId" element={<ChurchDetailPage />} />
             <Route path="/app/events" element={<EventCalendarPage />} />
@@ -320,6 +329,8 @@ function AuthenticatedRoutes() {
             <Route path="departments" element={<DepartmentOfficersOnly><DepartmentOfficerManagementPage /></DepartmentOfficersOnly>} />
             <Route path="moderation" element={<ModerationOnly><SensitiveActionGate><ModerationQueuePage /></SensitiveActionGate></ModerationOnly>} />
             <Route path="operations" element={<PlatformAdminOnly><OperationsConsolePage /></PlatformAdminOnly>} />
+            <Route path="whispers" element={<PlatformAdminOnly><GameWhisperOperatorPage /></PlatformAdminOnly>} />
+            <Route path="whispers/:gameId/:roomId" element={<PlatformAdminOnly><GameWhisperOperatorRoomPage /></PlatformAdminOnly>} />
             <Route path="posts" element={<OperationsManagerOnly><FeedPage /></OperationsManagerOnly>} />
             <Route path="minutes" element={<ExecutiveOnly><MeetingMinutesPage /></ExecutiveOnly>} />
             <Route path="ledger" element={<ExecutiveOnly><AccountingLedgerPage /></ExecutiveOnly>} />
@@ -337,7 +348,7 @@ function AppRoutes() {
   const { pathname } = useLocation();
 
   // Public licensed text must remain readable when Auth/bootstrap is offline.
-  if (pathname === "/bible") return <FaithBiblePage />;
+  if (pathname === "/bible") return CORE_V1 ? <DeferredFeaturePage /> : <FaithBiblePage />;
   if (loading) return <LoadingScreen />;
   if (passwordRecoveryReady && pathname !== "/reset-password") return <Navigate to="/reset-password" replace />;
   if (pathname === "/forgot-password") return <ForgotPasswordPage />;
@@ -352,6 +363,10 @@ function AppRoutes() {
   if (!viewer.membership && viewer.profile.globalRole !== "platform_admin") {
     return <AccountSetupRoutes pending={viewer.application?.status === "pending"} />;
   }
+
+  // Handle old bookmarks without mounting deferred pages or their API hooks.
+  // Auth, consent and onboarding take precedence over this product gate.
+  if (isDeferredV1Path(pathname)) return <Routes><Route element={<AppShell />}><Route path="*" element={<DeferredFeaturePage />} /></Route></Routes>;
 
   // Drafts and page-local state must not survive a switch to another account.
   return <AuthenticatedRoutes key={viewer.profile.id} />;

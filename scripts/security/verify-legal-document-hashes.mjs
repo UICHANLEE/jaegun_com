@@ -8,7 +8,7 @@ import {
   CURRENT_LEGAL_DOCUMENTS,
   FROZEN_COMMUNITY_DOCUMENT_2026_08_27,
   FROZEN_PRIVACY_DOCUMENT_2026_08_27,
-  HISTORICAL_LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
   LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION,
   PRIVACY_DOCUMENT,
   canonicalLegalDocumentText,
@@ -26,21 +26,29 @@ const migrationFiles = readdirSync(migrationDirectory, { withFileTypes: true })
   }))
   .sort((left, right) => left.name.localeCompare(right.name));
 
+const fiveDocumentMigrations = new Map([
+  ["2026-08-30", "202608300015_launch_legal_disclosures.sql"],
+  ["2026-10-14", "20261014053015_google_auth_consent_rollout.sql"],
+  ["2026-11-23", "20261123000500_apple_auth_consent_rollout.sql"],
+]);
+const routePrefixes = {
+  privacy_policy: "privacy",
+  sensitive_information: "sensitive",
+  overseas_transfer: "overseas",
+  terms_of_service: "terms",
+  community_guidelines: "community",
+};
 const canonicalRows = [
-  ...CURRENT_LEGAL_DOCUMENTS.map((document) => ({
-    document,
-    migration: "20261014053015_google_auth_consent_rollout.sql",
-    databaseTitle: document.title,
-    localeColumnPresent: true,
-    documentUrl: `/legal/${document.key === "privacy_policy" ? "privacy" : document.key === "sensitive_information" ? "sensitive" : document.key === "overseas_transfer" ? "overseas" : document.key === "terms_of_service" ? "terms" : "community"}/${document.version}`,
-  })),
-  ...HISTORICAL_LEGAL_DOCUMENTS.filter((document) => document.version === "2026-08-30").map((document) => ({
-    document,
-    migration: "202608300015_launch_legal_disclosures.sql",
-    databaseTitle: document.title,
-    localeColumnPresent: true,
-    documentUrl: `/legal/${document.key === "privacy_policy" ? "privacy" : document.key === "sensitive_information" ? "sensitive" : document.key === "overseas_transfer" ? "overseas" : document.key === "terms_of_service" ? "terms" : "community"}/${document.version}`,
-  })),
+  ...LEGAL_DOCUMENT_REGISTRY.flatMap((document) => {
+    const migration = fiveDocumentMigrations.get(document.version);
+    return migration ? [{
+      document,
+      migration,
+      databaseTitle: document.title,
+      localeColumnPresent: true,
+      documentUrl: `/legal/${routePrefixes[document.key]}/${document.version}`,
+    }] : [];
+  }),
   {
     document: FROZEN_PRIVACY_DOCUMENT_2026_08_27,
     migration: "202608270011_release_safety_privacy.sql",
@@ -96,6 +104,30 @@ for (const row of canonicalRows) {
       `${digestKey}: expected one canonical row in ${row.migration} with ${digest}; found ${matches.map(({ name }) => name).join(", ") || "none"}`,
     );
   }
+}
+
+// The native bundle supports both sides of the Apple rollout. Compare the
+// actual bundled text and digest, not just its claimed SHA-256 field.
+const nativeVersions = new Set(["2026-10-14", "2026-11-23"]);
+const nativeExpected = new Map(
+  canonicalRows.map(({ document }) => document)
+    .filter(({ version }) => nativeVersions.has(version))
+    .map((document) => [`${document.key}@${document.version}`, document]),
+);
+const nativeRows = JSON.parse(readFileSync(path.join(repositoryRoot, "apps/ios-native/Resources/LegalDocuments.json"), "utf8"));
+for (const document of nativeRows) {
+  const key = `${document.key}@${document.version}`;
+  const expected = nativeExpected.get(key);
+  if (!expected
+    || document.eyebrow !== expected.eyebrow
+    || document.sha256 !== LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION[key]
+    || canonicalLegalDocumentText(document) !== canonicalLegalDocumentText(expected)) {
+    failures.push(`${key}: native legal copy does not match a unique canonical consent document`);
+  }
+  nativeExpected.delete(key);
+}
+for (const key of nativeExpected.keys()) {
+  failures.push(`${key}: canonical consent document is missing from the native bundle`);
 }
 
 // Guard the public current exports explicitly so a future refactor cannot omit

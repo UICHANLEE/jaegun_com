@@ -1,11 +1,13 @@
 import SwiftUI
+import AuthenticationServices
 
 enum NativeRootRoute: Equatable {
-    case login, entry, mfa, consent, community, onboarding
-    static func resolve(loading _: Bool, signedIn: Bool, consentRequired: Bool, administrator: Bool, activeMember: Bool, mfaRequired: Bool = false, resolvingEntry: Bool = false) -> Self {
+    case login, entry, entryRetry, mfa, consent, community, onboarding
+    static func resolve(loading _: Bool, signedIn: Bool, consentRequired: Bool, administrator: Bool, activeMember: Bool, mfaRequired: Bool = false, resolvingEntry: Bool = false, entryCheckFailed: Bool = false) -> Self {
         // Busy state must never remove forms or their in-memory consent choices.
         guard signedIn else { return .login }
         if resolvingEntry { return .entry }
+        if entryCheckFailed { return .entryRetry }
         if mfaRequired { return .mfa }
         guard !consentRequired else { return .consent }
         return administrator || activeMember ? .community : .onboarding
@@ -24,7 +26,8 @@ struct NativeRootView: View {
                 administrator: session.context["is_platform_admin"] as? Bool == true,
                 activeMember: (session.context["membership"] as? [String: Any])?["status"] as? String == "active",
                 mfaRequired: session.mfaChallengeRequired,
-                resolvingEntry: session.resolvingEntry
+                resolvingEntry: session.resolvingEntry,
+                entryCheckFailed: session.entryCheckFailed
             ) {
             case .login: NativeLoginView()
             case .entry:
@@ -32,6 +35,7 @@ struct NativeRootView: View {
                     HStack { NativeBrandHeader(); Spacer(minLength: 8); NativeAppearancePicker(compact: true) }
                     ProgressView("계정과 이용 권한을 확인하고 있습니다")
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).background(NativePalette.canvas)
+            case .entryRetry: NativeEntryRetryView()
             case .mfa: NativeLoginMFAView()
             case .consent: NativeConsentView()
             case .community: NativeCommunityTabs()
@@ -54,6 +58,28 @@ struct NativeRootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await session.restore() } }
+        }
+    }
+}
+
+private struct NativeEntryRetryView: View {
+    @EnvironmentObject private var session: NativeSession
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Label("계정 상태를 확인하지 못했습니다", systemImage: "exclamationmark.triangle")
+                    Text(session.error ?? "연결을 확인한 뒤 다시 시도해 주세요. 확인 전에는 공동체 정보를 열 수 없습니다.")
+                        .foregroundStyle(.secondary)
+                    Button("다시 확인") { Task { await session.restore() } }.frame(minHeight: 44)
+                }
+                Section {
+                    NavigationLink("계정 삭제·예약 취소") { NativeAccountDeletionView() }
+                    NavigationLink("개인 통독·QT 동의 철회·삭제") { NativeFaithWithdrawalView() }
+                    Button("로그아웃", role: .destructive) { Task { await session.signOut() } }.frame(minHeight: 44)
+                }
+            }.navigationTitle("계정 확인").nativePageStyle().disabled(session.loading)
         }
     }
 }
@@ -85,61 +111,160 @@ private struct NativeMembershipStatusView: View {
     }
 }
 
+private enum AuthBulletin {
+    static let paper = NativePalette.token(0xf7f6f2, 0x171c21)
+    static let ink = NativePalette.token(0x292a2e, 0xf1f4f6)
+    static let rule = NativePalette.token(0xb8bec3, 0x667681)
+    static let muted = NativePalette.token(0x505258, 0xc1cbd2)
+    static let link = NativePalette.token(0x245f80, 0xa5d4ed)
+}
+
+private struct AuthBulletinHeader: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Image("JaegunBrandMark").renderingMode(.original).resizable().scaledToFit()
+                .frame(width: 30, height: 40).accessibilityHidden(true)
+            Text("재건 공동체").font(.system(.title3, design: .serif).weight(.bold))
+                .foregroundStyle(AuthBulletin.ink)
+            Spacer(minLength: 8)
+            NativeAppearancePicker(compact: true)
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+private struct AuthBulletinLead: View {
+    let title: String
+    let description: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(.largeTitle, design: .serif).weight(.bold))
+                .foregroundStyle(AuthBulletin.ink)
+            Text(description).font(.body).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
+            VStack(spacing: 3) {
+                Rectangle().frame(height: 2)
+                Rectangle().frame(height: 1)
+            }.foregroundStyle(AuthBulletin.ink).padding(.top, 8).accessibilityHidden(true)
+        }
+    }
+}
+
+private struct AuthBulletinPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).multilineTextAlignment(.center)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundStyle(enabled ? Color.white : AuthBulletin.muted)
+            .background(enabled ? Color(red: 36 / 255, green: 95 / 255, blue: 128 / 255).opacity(configuration.isPressed ? 0.78 : 1) : AuthBulletin.rule.opacity(0.25))
+    }
+}
+
+private struct AuthBulletinGoogleButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.subheadline.weight(.bold))
+            .multilineTextAlignment(.center).padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(enabled ? AuthBulletin.ink : AuthBulletin.muted)
+            .background(AuthBulletin.ink.opacity(configuration.isPressed && enabled ? 0.1 : 0))
+            .overlay { Rectangle().strokeBorder(enabled ? AuthBulletin.ink : AuthBulletin.rule, lineWidth: enabled ? 1.5 : 1) }
+    }
+}
+
+private struct AuthBulletinFieldStyle: ViewModifier {
+    let focused: Bool
+    func body(content: Content) -> some View {
+        content.textFieldStyle(.plain).padding(14).frame(minHeight: 52)
+            .foregroundStyle(AuthBulletin.ink)
+            .background(AuthBulletin.ink.opacity(focused ? 0.04 : 0))
+            .overlay { Rectangle().strokeBorder(focused ? AuthBulletin.ink : AuthBulletin.rule, lineWidth: focused ? 2 : 1) }
+    }
+}
+
+private extension View {
+    func authBulletinFieldStyle(focused: Bool) -> some View { modifier(AuthBulletinFieldStyle(focused: focused)) }
+}
+
 struct NativeLoginView: View {
     @EnvironmentObject private var session: NativeSession
     @State private var email = ""
     @State private var password = ""
     @State private var submitting = false
+    @FocusState private var focusedField: Field?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private enum Field { case email, password }
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    NativeBrandHeader()
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("로그인").font(.largeTitle.weight(.bold)).tracking(-1)
-                            .foregroundStyle(NativePalette.ink)
-                        Text("가입한 계정으로 공동체 소식을 확인하세요.")
-                            .font(.subheadline).foregroundStyle(NativePalette.muted).lineSpacing(4)
+                VStack(alignment: .leading, spacing: 20) {
+                    AuthBulletinHeader()
+                    AuthBulletinLead(title: "로그인", description: "가입한 계정으로 공동체 소식을 확인하세요.")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Button { run { await session.googleSignIn() } } label: {
+                            Label("Google로 계속하기", systemImage: "person.crop.circle")
+                        }.buttonStyle(AuthBulletinGoogleButtonStyle()).disabled(submitting || session.loading)
+                        if session.appleLoginAvailable {
+                            NativeAppleSignInButton().disabled(submitting)
+                        }
+                        Text(session.appleLoginAvailable
+                             ? "처음 이용하는 계정은 인증 후 회원가입 동의 화면으로 이어집니다."
+                             : "처음 이용하는 Google 계정은 인증 후 회원가입 동의 화면으로 이어집니다.")
+                            .font(.footnote).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
+                        if session.appleLoginAvailable {
+                            Text("기존 계정은 가입할 때 사용한 방법으로 로그인해 주세요. Apple 로그인은 기존 Google·이메일 계정과 연결되지 않습니다.")
+                                .font(.footnote).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
+                        }
                     }
-                    Button { run { await session.googleSignIn() } } label: {
-                        Label("Google로 계속하기", systemImage: "person.crop.circle")
-                    }.buttonStyle(NativeGoogleButtonStyle()).disabled(submitting || session.loading)
-                    Text("처음 이용하는 Google 계정은 인증 후 회원가입 동의 화면으로 이어집니다.")
-                        .font(.caption).foregroundStyle(NativePalette.muted)
-                    HStack { Rectangle().frame(height: 1); Text("또는 이메일로 로그인").font(.caption).fixedSize(); Rectangle().frame(height: 1) }
-                        .foregroundStyle(NativePalette.muted)
+                    HStack(spacing: 12) {
+                        Rectangle().frame(height: 1).foregroundStyle(AuthBulletin.rule)
+                        Text("또는 이메일로 로그인").font(.footnote).foregroundStyle(AuthBulletin.muted).multilineTextAlignment(.center)
+                        Rectangle().frame(height: 1).foregroundStyle(AuthBulletin.rule)
+                    }
                     VStack(alignment: .leading, spacing: 14) {
-                                Text("이메일").font(.caption.weight(.semibold)).foregroundStyle(NativePalette.muted)
-                                TextField("이메일 주소", text: $email, prompt: Text("이메일 주소").foregroundColor(NativePalette.muted))
-                                    .textContentType(.username).keyboardType(.emailAddress)
-                                    .textInputAutocapitalization(.never).autocorrectionDisabled().nativeAuthFieldStyle()
-                                Text("비밀번호").font(.caption.weight(.semibold)).foregroundStyle(NativePalette.muted)
-                                SecureField("비밀번호", text: $password, prompt: Text("비밀번호").foregroundColor(NativePalette.muted))
-                                    .textContentType(.password).nativeAuthFieldStyle()
-                                Button("로그인") {
-                                    run { await session.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password) }
-                                }.buttonStyle(NativePrimaryButtonStyle())
-                                    .disabled(submitting || email.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("이메일").font(.subheadline.weight(.semibold)).foregroundStyle(AuthBulletin.ink)
+                            TextField("이메일 주소", text: $email, prompt: Text("이메일 주소").foregroundColor(AuthBulletin.muted))
+                                .textContentType(.username).keyboardType(.emailAddress)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .focused($focusedField, equals: .email).authBulletinFieldStyle(focused: focusedField == .email)
+                                .accessibilityLabel("이메일")
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("비밀번호").font(.subheadline.weight(.semibold)).foregroundStyle(AuthBulletin.ink)
+                            SecureField("비밀번호", text: $password, prompt: Text("비밀번호").foregroundColor(AuthBulletin.muted))
+                                .textContentType(.password).focused($focusedField, equals: .password)
+                                .authBulletinFieldStyle(focused: focusedField == .password)
+                        }
+                        Button("로그인") {
+                            run { await session.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password) }
+                        }.buttonStyle(AuthBulletinPrimaryButtonStyle())
+                            .disabled(submitting || email.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
                     }.disabled(session.loading)
-                    NavigationLink("비밀번호를 잊으셨나요?") { NativeEmailRecoveryView() }
-                        .font(.subheadline).frame(minHeight: 44).disabled(submitting)
-                    NavigationLink("성경 본문 · 오프라인 읽기") { NativeBibleReaderView() }
-                        .font(.subheadline).frame(minHeight: 44).disabled(submitting)
+                    VStack(alignment: .leading, spacing: 0) {
+                        NavigationLink("비밀번호를 잊으셨나요?") { NativeEmailRecoveryView() }
+                            .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(submitting)
+                        NavigationLink("성경 본문 · 오프라인 읽기") { NativeBibleReaderView() }
+                            .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(submitting)
+                    }.foregroundStyle(AuthBulletin.link)
                     NavigationLink { NativeSignupEntryView() } label: {
-                        HStack { Text("아직 계정이 없으신가요?").foregroundStyle(NativePalette.muted); Text("회원가입").fontWeight(.semibold) }
-                            .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                        (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))) {
+                            Text("아직 계정이 없으신가요?").foregroundStyle(AuthBulletin.muted)
+                            Text("회원가입").fontWeight(.semibold).foregroundStyle(AuthBulletin.link)
+                        }.font(.subheadline).multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }.disabled(submitting)
                     if submitting { ProgressView("로그인 중") }
                     if let error = session.error, !error.isEmpty {
                         Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
                     }
-                    HStack {
-                        Text("Google 계정의 비밀번호는 Google에서 복구하세요.").font(.caption).foregroundStyle(NativePalette.muted)
-                        Spacer()
-                        Button("연결 확인") { Task { await session.restore() } }.font(.caption).frame(minHeight: 44).disabled(submitting)
+                    (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))) {
+                        Text("Google 계정의 비밀번호는 Google에서 복구하세요.").font(.footnote).foregroundStyle(AuthBulletin.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("연결 확인") { Task { await session.restore() } }.font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 44).disabled(submitting)
                     }
-                }.frame(maxWidth: 470).padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 44).frame(maxWidth: .infinity)
-            }.background(NativePalette.surface).foregroundStyle(NativePalette.ink).scrollDismissesKeyboard(.interactively)
+                }.frame(maxWidth: 470).padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 36).frame(maxWidth: .infinity)
+            }.background(AuthBulletin.paper.ignoresSafeArea()).foregroundStyle(AuthBulletin.ink).tint(AuthBulletin.link).scrollDismissesKeyboard(.interactively)
                 .toolbar(.hidden, for: .navigationBar)
                 .alert("로그인 안내", isPresented: Binding(
                     get: { session.error != nil },
@@ -162,25 +287,55 @@ private struct NativeSignupEntryView: View {
     @State private var submitting = false
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                NativeBrandHeader()
-                Text("회원가입").font(.largeTitle.bold()).foregroundStyle(NativePalette.ink)
-                Text("Google 계정으로 본인을 확인한 뒤 가입을 진행합니다.").font(.subheadline).foregroundStyle(NativePalette.muted)
-                Button {
-                    guard !submitting else { return }
-                    submitting = true
-                    Task { await session.googleSignIn(); submitting = false }
-                } label: { Label("Google 계정으로 가입 시작", systemImage: "person.crop.circle") }
-                    .buttonStyle(NativeGoogleButtonStyle()).disabled(submitting)
-                Text("신규 계정은 인증 후 필수 동의와 만 14세 이상 여부를 확인하고, 소속 노회·교회와 역할을 선택합니다. 승인 전에는 공동체 정보에 접근할 수 없습니다.")
-                    .font(.footnote).foregroundStyle(NativePalette.muted).lineSpacing(4)
-                Text("이미 가입한 Google 계정이면 기존 계정으로 로그인합니다.").font(.caption).foregroundStyle(NativePalette.muted)
+            VStack(alignment: .leading, spacing: 20) {
+                AuthBulletinHeader()
+                AuthBulletinLead(title: "회원가입", description: session.appleLoginAvailable
+                                 ? "Google 또는 Apple 계정으로 본인을 확인한 뒤 가입을 진행합니다."
+                                 : "Google 계정으로 본인을 확인한 뒤 가입을 진행합니다.")
+                VStack(alignment: .leading, spacing: 12) {
+                    Button {
+                        guard !submitting else { return }
+                        submitting = true
+                        Task { await session.googleSignIn(); submitting = false }
+                    } label: { Label("Google 계정으로 가입 시작", systemImage: "person.crop.circle") }
+                        .buttonStyle(AuthBulletinGoogleButtonStyle()).disabled(submitting)
+                    if session.appleLoginAvailable {
+                        NativeAppleSignInButton(type: .signUp).disabled(submitting)
+                    }
+                    Text("이미 가입한 경우 가입할 때 사용한 로그인 방법으로 계속해 주세요.")
+                        .font(.footnote).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Rectangle().frame(height: 1).foregroundStyle(AuthBulletin.rule).accessibilityHidden(true)
+                    Text("가입 안내").font(.system(.headline, design: .serif)).foregroundStyle(AuthBulletin.ink)
+                    Text("신규 계정은 인증 후 필수 동의와 만 14세 이상 여부를 확인하고, 소속 노회·교회와 역할을 선택합니다. 승인 전에는 공동체 정보에 접근할 수 없습니다.")
+                        .font(.body).foregroundStyle(AuthBulletin.muted).lineSpacing(4)
+                }
                 if submitting { ProgressView("Google 계정을 확인하고 있습니다") }
                 if let error = session.error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red) }
-            }.frame(maxWidth: 470).padding(20).frame(maxWidth: .infinity)
-        }.navigationTitle("회원가입").navigationBarTitleDisplayMode(.inline).nativePageStyle()
+            }.frame(maxWidth: 470).padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 36).frame(maxWidth: .infinity)
+        }.navigationTitle("회원가입").navigationBarTitleDisplayMode(.inline)
+            .background(AuthBulletin.paper.ignoresSafeArea()).foregroundStyle(AuthBulletin.ink).tint(AuthBulletin.link)
             .toolbar(.visible, for: .navigationBar)
             .interactiveDismissDisabled(submitting)
+    }
+}
+
+struct NativeAppleSignInButton: View {
+    @EnvironmentObject private var session: NativeSession
+    @Environment(\.colorScheme) private var colorScheme
+    var type: SignInWithAppleButton.Label = .continue
+    var reauthenticate = false
+
+    var body: some View {
+        SignInWithAppleButton(type) { request in
+            session.prepareAppleRequest(request, reauthenticate: reauthenticate)
+        } onCompletion: { result in
+            Task { await session.completeAppleRequest(result, reauthenticate: reauthenticate) }
+        }
+        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+        .frame(height: 48)
+        .disabled(session.loading)
     }
 }
 
@@ -292,6 +447,14 @@ struct NativeLegalView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if let text = document.text {
+                        if let supportURL = URL(string: "https://jaegun-com.vercel.app/support") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Link("고객지원에서 현재 문의처 확인", destination: supportURL)
+                                    .frame(minHeight: 44, alignment: .leading)
+                                Text("아래 본문은 표시된 버전의 원문입니다. 본문에 다른 주소가 적혀 있더라도 개인정보 권리 행사, 동의 철회와 이의신청은 고객지원의 현재 연락처로 문의하세요.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
                         Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         Text("문서 끝").foregroundStyle(.secondary).onAppear { reachedEnd = true }
                     } else {

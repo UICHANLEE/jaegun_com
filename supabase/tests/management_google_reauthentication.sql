@@ -1,84 +1,72 @@
--- All synthetic Auth rows and claims disappear at rollback; no real account is changed.
+-- Synthetic Auth identities, sessions and AMR records disappear at rollback.
 begin;
-do $$
-declare
-  v_user uuid := gen_random_uuid();
-  v_session uuid := gen_random_uuid();
-  v_now bigint := floor(extract(epoch from statement_timestamp()))::bigint;
-  v_claims jsonb;
-  v_case jsonb;
-  v_case_number integer := 0;
-begin
-  insert into auth.users(id, email, raw_user_meta_data)
-  values(v_user, v_user::text || '@reauth-regression.invalid', '{"display_name":"재인증 회귀 테스트"}');
-  insert into auth.identities(provider_id,user_id,identity_data,provider)
-  values(v_user::text,v_user,jsonb_build_object('sub',v_user::text),'google');
-  insert into auth.sessions(id,user_id,created_at,updated_at,aal)
-  values(v_session,v_user,to_timestamp(v_now),to_timestamp(v_now),'aal1');
-  insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
-  values(gen_random_uuid(),v_session,to_timestamp(v_now),to_timestamp(v_now),'oauth');
-  v_claims := jsonb_build_object('sub',v_user,'session_id',v_session,'role','authenticated',
-    'is_anonymous',false,'aud','authenticated','iat',v_now,'exp',v_now+3600,'aal','aal1',
-    'amr',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',v_now)));
-  perform set_config('request.jwt.claims',v_claims::text,true);
-  if private.sensitive_action_auth_expiry() is null then raise exception 'fresh_google_rejected'; end if;
-  perform private.require_aal2('regression_sensitive_operation');
-  if private.sensitive_action_auth_expiry() > to_timestamp(v_now+300) then raise exception 'proof_lifetime_exceeded'; end if;
-
-  foreach v_case in array array[
-    jsonb_set(v_claims,'{amr}',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',v_now-301))),
-    jsonb_set(v_claims,'{amr}',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',v_now+1))),
-    jsonb_set(v_claims,'{amr}',jsonb_build_array(jsonb_build_object('method','password','timestamp',v_now))),
-    jsonb_set(v_claims,'{amr}',jsonb_build_array(jsonb_build_object('timestamp',v_now))),
-    v_claims - 'amr',
-    jsonb_set(jsonb_set(v_claims,'{aal}','"aal2"'),'{amr}','[]'::jsonb),
-    jsonb_set(v_claims,'{session_id}','"invalid-session"'),
-    jsonb_set(v_claims,'{sub}',to_jsonb(gen_random_uuid())),
-    jsonb_set(v_claims,'{role}','"anon"'),
-    v_claims - 'role',
-    v_claims - 'aud',
-    jsonb_set(v_claims,'{is_anonymous}','true'),
-    jsonb_set(v_claims,'{exp}',to_jsonb(v_now-1)),
-    jsonb_set(v_claims,'{iat}',to_jsonb(v_now+1)),
-    jsonb_set(v_claims,'{amr}',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',v_now-1)))
-  ] loop
-    v_case_number := v_case_number + 1;
-    perform set_config('request.jwt.claims',v_case::text,true);
-    if private.sensitive_action_auth_expiry() is not null then raise exception 'invalid_proof_accepted: case %', v_case_number; end if;
-    begin
-      perform private.require_aal2('regression_sensitive_operation');
-      raise exception 'sensitive_operation_bypassed';
-    exception when insufficient_privilege then null;
-    end;
-  end loop;
-  -- Neither token refresh nor editable metadata supplies a new OAuth timestamp.
-  v_case := jsonb_set(v_claims,'{amr}',jsonb_build_array(jsonb_build_object('method','token_refresh','timestamp',v_now)));
-  v_case := v_case || '{"user_metadata":{"reauthenticated":true,"provider":"google"}}';
-  perform set_config('request.jwt.claims',v_case::text,true);
-  if private.sensitive_action_auth_expiry() is not null then raise exception 'metadata_or_refresh_bypassed'; end if;
-  perform set_config('request.jwt.claims',v_claims::text,true);
-  update auth.sessions set not_after=to_timestamp(v_now-1) where id=v_session;
-  if private.sensitive_action_auth_expiry() is not null then raise exception 'expired_session_accepted'; end if;
-  update auth.sessions set not_after=null,aal='aal2' where id=v_session;
-  perform set_config('request.jwt.claims',jsonb_set(v_claims,'{aal}','"aal2"')::text,true);
-  if private.sensitive_action_auth_expiry() is null then raise exception 'legacy_aal2_rejected'; end if;
-  perform set_config('request.jwt.claims',v_claims::text,true);
-  begin
-    perform public.get_sensitive_action_auth_status();
-    raise exception 'missing_consent_bypassed';
-  exception when insufficient_privilege then null;
-  end;
-  if has_function_privilege('anon','public.get_sensitive_action_auth_status()','EXECUTE')
-    or has_function_privilege('authenticated','private.sensitive_action_auth_expiry()','EXECUTE') then
-    raise exception 'private_proof_or_anonymous_status_exposed';
-  end if;
-  update auth.identities set provider='github' where user_id=v_user and provider='google';
-  if private.sensitive_action_auth_expiry() is not null then raise exception 'non_google_identity_accepted'; end if;
-  update auth.identities set provider='google' where user_id=v_user and provider='github';
-  insert into auth.identities(provider_id,user_id,identity_data,provider)
-  values(v_user::text,v_user,jsonb_build_object('sub',v_user::text),'github');
-  if private.sensitive_action_auth_expiry() is not null then raise exception 'ambiguous_oauth_provider_accepted'; end if;
-end;
-$$;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions,pg_catalog;
+select no_plan();
+create temporary table google_proof_fixture as select gen_random_uuid() actor,gen_random_uuid() session,
+ floor(extract(epoch from statement_timestamp()))::bigint issued;
+insert into auth.users(id,email,raw_user_meta_data)
+select actor,actor::text||'@reauth-regression.invalid','{"display_name":"Google proof regression"}' from google_proof_fixture;
+insert into auth.identities(provider_id,user_id,identity_data,provider)
+select actor::text,actor,jsonb_build_object('sub',actor::text),'google' from google_proof_fixture;
+insert into auth.sessions(id,user_id,created_at,updated_at,aal)
+select session,actor,to_timestamp(issued),to_timestamp(issued),'aal1' from google_proof_fixture;
+insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
+select gen_random_uuid(),session,to_timestamp(issued),to_timestamp(issued),'oauth' from google_proof_fixture;
+alter table google_proof_fixture add column claims jsonb;
+update google_proof_fixture set claims=jsonb_build_object('sub',actor,'session_id',session,'role','authenticated',
+ 'is_anonymous',false,'aud','authenticated','iat',issued,'exp',issued+3600,'aal','aal1',
+ 'amr',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',issued)));
+create function pg_temp.google_expiry(claims jsonb) returns timestamptz language plpgsql as $$ begin
+ perform set_config('request.jwt.claim.sub','',true);
+ perform set_config('request.jwt.claims',claims::text,true);
+ return private.sensitive_action_auth_expiry();
+end; $$;
+create function pg_temp.google_require(claims jsonb) returns void language plpgsql as $$ begin
+ perform pg_temp.google_expiry(claims);
+ perform private.require_aal2('regression_sensitive_operation');
+end; $$;
+select is(pg_temp.google_expiry(claims),to_timestamp(issued+300),'fresh Auth-owned Google proof expires at exactly OAuth timestamp plus five minutes') from google_proof_fixture;
+select lives_ok(format('select pg_temp.google_require(%L::jsonb)',claims::text),'fresh Google proof permits sensitive operation') from google_proof_fixture;
+create temporary table google_invalid_cases(label text,claims jsonb);
+insert into google_invalid_cases
+select c.label,c.claims from google_proof_fixture f cross join lateral (values
+ ('expired Google proof',jsonb_set(f.claims,'{amr}',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',issued-301)))),
+ ('future OAuth timestamp',jsonb_set(f.claims,'{amr}',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',issued+1)))),
+ ('password authentication',jsonb_set(f.claims,'{amr}',jsonb_build_array(jsonb_build_object('method','password','timestamp',issued)))),
+ ('AMR without method',jsonb_set(f.claims,'{amr}',jsonb_build_array(jsonb_build_object('timestamp',issued)))),
+ ('missing AMR',f.claims-'amr'),
+ ('AAL2 without Google',jsonb_set(jsonb_set(f.claims,'{aal}','"aal2"'),'{amr}','[]')),
+ ('malformed session UUID',jsonb_set(f.claims,'{session_id}','"invalid-session"')),
+ ('different actor',jsonb_set(f.claims,'{sub}',to_jsonb(gen_random_uuid()))),
+ ('anonymous role',jsonb_set(f.claims,'{role}','"anon"')),
+ ('missing role',f.claims-'role'),('missing audience',f.claims-'aud'),
+ ('anonymous Auth identity',jsonb_set(f.claims,'{is_anonymous}','true')),
+ ('expired JWT',jsonb_set(f.claims,'{exp}',to_jsonb(issued-1))),
+ ('future JWT',jsonb_set(f.claims,'{iat}',to_jsonb(issued+1))),
+ ('OAuth timestamp not owned by Auth AMR',jsonb_set(f.claims,'{amr}',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',issued-1)))),
+ ('editable metadata and token refresh',jsonb_set(f.claims,'{amr}',jsonb_build_array(jsonb_build_object('method','token_refresh','timestamp',issued)))||'{"user_metadata":{"reauthenticated":true,"provider":"google"}}'::jsonb)
+ ) c(label,claims);
+select is(pg_temp.google_expiry(claims),null::timestamptz,label||' has no proof expiry') from google_invalid_cases order by label;
+select throws_ok(format('select pg_temp.google_require(%L::jsonb)',claims::text),'42501',
+ 'recent_google_authentication_required:regression_sensitive_operation',label||' cannot authorize mutation') from google_invalid_cases order by label;
+select is(pg_temp.google_expiry(jsonb_set(claims,'{exp}',to_jsonb(issued+90))),to_timestamp(issued+90),'shorter signed JWT expiry caps Google proof lifetime') from google_proof_fixture;
+update auth.sessions set not_after=to_timestamp(f.issued+120) from google_proof_fixture f where id=f.session;
+select is(pg_temp.google_expiry(claims),to_timestamp(issued+120),'shorter Auth-owned session lifetime caps Google proof') from google_proof_fixture;
+update auth.sessions set not_after=to_timestamp(f.issued-1) from google_proof_fixture f where id=f.session;
+select is(pg_temp.google_expiry(claims),null::timestamptz,'expired live Auth session invalidates fresh Google claim') from google_proof_fixture;
+update auth.sessions set not_after=null,aal='aal2' from google_proof_fixture f where id=f.session;
+select is(pg_temp.google_expiry(jsonb_set(claims,'{aal}','"aal2"')),to_timestamp(issued+300),'enrolled MFA cannot extend Google proof lifetime') from google_proof_fixture;
+select is(pg_temp.google_expiry(jsonb_set(jsonb_set(claims,'{aal}','"aal2"'),'{amr}','[]')),null::timestamptz,'actual AAL2 Auth session without Google remains denied') from google_proof_fixture;
+select pg_temp.google_expiry(claims) from google_proof_fixture;
+select throws_ok('select public.get_sensitive_action_auth_status()','42501','current_required_consents_required','proof status still requires current legal consent');
+select ok(not has_function_privilege('anon','public.get_sensitive_action_auth_status()','execute'),'anonymous status execution denied');
+select ok(not has_function_privilege('authenticated','private.sensitive_action_auth_expiry()','execute'),'private Auth proof primitive is not exposed');
+update auth.identities set provider='github' where user_id=(select actor from google_proof_fixture) and provider='google';
+select is(pg_temp.google_expiry(claims),null::timestamptz,'non-Google identity cannot authorize OAuth AMR') from google_proof_fixture;
+update auth.identities set provider='google' where user_id=(select actor from google_proof_fixture) and provider='github';
+insert into auth.identities(provider_id,user_id,identity_data,provider)
+select actor::text,actor,jsonb_build_object('sub',actor::text),'github' from google_proof_fixture;
+select is(pg_temp.google_expiry(claims),null::timestamptz,'ambiguous OAuth providers cannot masquerade as Google') from google_proof_fixture;
+select * from finish();
 rollback;
-select 'management_google_reauthentication: regression checks passed; fixtures rolled back' as result;

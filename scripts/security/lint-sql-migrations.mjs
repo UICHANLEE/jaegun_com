@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasFixedSearchPath } from './sql-search-path.mjs';
 
 const repositoryRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -47,9 +48,7 @@ for (const file of migrationFiles) {
   );
   for (const header of functionHeaders ?? []) {
     if (/\bsecurity\s+definer\b/i.test(header)) {
-      const hasFixedSearchPath =
-        /\bset\s+search_path\s*=\s*(?:pg_catalog|'')(?:\s|$)/i.test(header);
-      if (!hasFixedSearchPath) {
+      if (!hasFixedSearchPath(header)) {
         const signature = header
           .match(/function\s+([^\s(]+\s*\([^)]*\))/i)?.[1]
           ?.replace(/\s+/g, " ");

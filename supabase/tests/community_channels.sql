@@ -85,11 +85,20 @@ select is((select count(*) from public.content_reports where target_type='channe
 select is((select role::text from public.organization_memberships where user_id='cc000000-0000-4000-8000-000000000001'),'member','channel owner remains ordinary church member');
 select set_config('test.report',(select id::text from public.content_reports where target_id='ce000000-0000-4000-8000-000000000001'),true);
 insert into public.platform_admins(user_id,note) values('cc000000-0000-4000-8000-000000000003','Synthetic channel moderator');
+select set_config('test.google_now',floor(extract(epoch from statement_timestamp()))::bigint::text,true);
+insert into auth.identities(provider_id,user_id,identity_data,provider)
+values('cc000000-0000-4000-8000-000000000003','cc000000-0000-4000-8000-000000000003','{"sub":"cc000000-0000-4000-8000-000000000003"}','google');
+insert into auth.sessions(id,user_id,created_at,updated_at,aal)
+values('cc900000-0000-4000-8000-000000000003','cc000000-0000-4000-8000-000000000003',to_timestamp(current_setting('test.google_now')::bigint),to_timestamp(current_setting('test.google_now')::bigint),'aal1');
+insert into auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
+values(gen_random_uuid(),'cc900000-0000-4000-8000-000000000003',to_timestamp(current_setting('test.google_now')::bigint),to_timestamp(current_setting('test.google_now')::bigint),'oauth');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"cc000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}',true);
-select throws_ok($$select public.resolve_content_report(current_setting('test.report')::uuid,'content_hidden','테스트 숨김 사유')$$,'42501','aal2_required:moderation_sanction','channel sanctions require MFA');
+select throws_ok($$select public.resolve_content_report(current_setting('test.report')::uuid,'content_hidden','테스트 숨김 사유')$$,'42501','recent_google_authentication_required:moderation_sanction','channel sanctions require recent Google proof');
 select set_config('request.jwt.claims','{"sub":"cc000000-0000-4000-8000-000000000003","aal":"aal2","role":"authenticated"}',true);
-select lives_ok($$select public.resolve_content_report(current_setting('test.report')::uuid,'content_hidden','테스트 숨김 사유')$$,'MFA moderator hides channel message');
+select throws_ok($$select public.resolve_content_report(current_setting('test.report')::uuid,'content_hidden','테스트 숨김 사유')$$,'42501','recent_google_authentication_required:moderation_sanction','AAL2 alone cannot authorize channel sanctions');
+select set_config('request.jwt.claims',jsonb_build_object('sub','cc000000-0000-4000-8000-000000000003','session_id','cc900000-0000-4000-8000-000000000003','role','authenticated','is_anonymous',false,'aud','authenticated','iat',current_setting('test.google_now')::bigint,'exp',current_setting('test.google_now')::bigint+3600,'aal','aal1','amr',jsonb_build_array(jsonb_build_object('method','oauth','timestamp',current_setting('test.google_now')::bigint)))::text,true);
+select lives_ok($$select public.resolve_content_report(current_setting('test.report')::uuid,'content_hidden','테스트 숨김 사유')$$,'fresh live-session Google proof allows scoped channel moderation');
 reset role;
 select ok((select hidden_at is not null from public.channel_messages where id='ce000000-0000-4000-8000-000000000001'),'moderation changes actual channel message');
 select is((select count(*) from public.moderation_actions where report_id=current_setting('test.report')::uuid and action_code='content_hidden'),1::bigint,'channel sanction recorded in moderation audit');

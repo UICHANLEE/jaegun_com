@@ -57,6 +57,7 @@ import {
 } from "../types/domain";
 import { isOfficialIosNativeClient } from "../native/platform";
 import { loadSensitiveActionAuthStatus } from "../data/sensitiveActionAuth";
+import { CORE_V1 } from '../releaseScope';
 
 export function ProfilePage() {
   const { viewer, organizations, applications, mode, signOut } = useAppData();
@@ -117,16 +118,18 @@ export function ProfilePage() {
       <section className="profile-section">
         <h2>공동체 도구</h2>
         <div className="profile-menu-group">
+          {!CORE_V1 ? <>
           <Link className="profile-menu" to="/bible"><span className="profile-menu__icon"><Article /></span><span><strong>성경 본문·오프라인 읽기</strong><small>개역한글 본문과 검색</small></span><CaretRight /></Link>
           <Link className="profile-menu" to="/app/organizations"><span className="profile-menu__icon"><Buildings /></span><span><strong>조직·명단·직책 이력</strong><small>접근 가능한 범위와 연합부서</small></span><CaretRight /></Link>
           <Link className="profile-menu" to="/app/meetings"><span className="profile-menu__icon"><ChatCircleDots /></span><span><strong>화상회의</strong><small>채널·임원 회의와 회의록</small></span><CaretRight /></Link>
           <Link className="profile-menu" to="/app/live"><span className="profile-menu__icon"><Eye /></span><span><strong>교회 라이브·주보</strong><small>방송과 교회 안 아멘 대화</small></span><CaretRight /></Link>
+          </> : null}
           <Link className="profile-menu" to="/app/reports"><span className="profile-menu__icon"><Flag /></span><span><strong>내 신고·조치·이의신청</strong><small>본인 사건의 처리 상태 확인</small></span><CaretRight /></Link>
           {viewer?.profile.globalRole === "platform_admin" ? <Link className="profile-menu" to="/manage/operations"><span className="profile-menu__icon"><ShieldCheck /></span><span><strong>운영 관제·감사</strong><small>실측 사용량과 사유가 기록되는 사건 조사</small></span><CaretRight /></Link> : null}
         </div>
       </section>
 
-      <RecordAccessLinks />
+      {!CORE_V1 ? <RecordAccessLinks /> : null}
 
       {canManage ? (
         <section className="profile-section">
@@ -154,18 +157,18 @@ export function ProfilePage() {
                 <CaretRight />
               </Link>
             ) : null}
-            {isGovernanceDelegate
+            {!CORE_V1 && (isGovernanceDelegate
               || viewer?.profile.globalRole === "platform_admin"
               || membership?.role === "minister"
               || hasGovernanceAccess
-              || (membership?.role === "executive" && membership.executiveOfficeCodes.includes("president")) ? (
+              || (membership?.role === "executive" && membership.executiveOfficeCodes.includes("president"))) ? (
               <Link className="profile-menu" to="/manage/organization">
                 <span className="profile-menu__icon profile-menu__icon--blue"><Buildings weight="fill" /></span>
                 <span><strong>조직 관리</strong><small>총회·노회·교회 임원과 위임 권한을 확인해요.</small></span>
                 <CaretRight />
               </Link>
             ) : null}
-            {membership?.role === "executive" ? (
+            {!CORE_V1 && membership?.role === "executive" ? (
               <>
                 <Link className="profile-menu" to="/manage/minutes">
                   <span className="profile-menu__icon profile-menu__icon--orange"><NotePencil weight="fill" /></span>
@@ -697,7 +700,7 @@ export function MembersPage() {
               isSelf={member.userId === viewer?.profile.id}
               canChangeRole={member.role === "member" || canManageLeaders}
               showOrganization={isPlatformAdmin}
-              canAssignExecutiveOffices={isPlatformAdmin && member.role === "executive" && member.status === "active"}
+              canAssignExecutiveOffices={!CORE_V1 && isPlatformAdmin && member.role === "executive" && member.status === "active"}
               currentYear={serviceYear}
               onChangeStatus={setMembershipStatus}
               onSetExecutiveOffices={setExecutiveOffices}
