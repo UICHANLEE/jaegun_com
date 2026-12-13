@@ -5,15 +5,15 @@
   --community-bg: #f7f6f2;
   --community-surface: #ffffff;
   --community-elevated: #f0f1f2;
-  --community-ink: #292a2e;
-  --community-muted: #505258;
-  --community-line: #dddee1;
+  --community-ink: #202e28;
+  --community-muted: #516159;
+  --community-line: #dedfd8;
   --community-orange: #fc8401;
   --community-orange-soft: #fff5db;
   --community-orange-ink: #9e4c00;
   --community-green: #67b42a;
-  --community-green-soft: #e9f2f8;
-  --community-green-ink: #245f80;
+  --community-green-soft: #e4f3eb;
+  --community-green-ink: #17634d;
   --community-blue: #0498e1;
   --community-blue-soft: #e7f9ff;
   --community-blue-ink: #206a83;
@@ -25,11 +25,11 @@
   --community-focus-soft: #0876b233;
   --community-line-strong: #b8c1ca;
   /* Solid backgrounds with white foregrounds are deliberately not text tokens. */
-  --community-solid-green: #245f80;
-  --community-solid-green-hover: #19465e;
+  --community-solid-green: #17634d;
+  --community-solid-green-hover: #104936;
   --community-solid-orange: #a65313;
-  --community-official: #19465e;
-  --community-official-deep: #123447;
+  --community-official: #104936;
+  --community-official-deep: #103e32;
   --community-on-solid: #ffffff;
   --ink: var(--community-ink);
   --muted: var(--community-muted);
@@ -38,10 +38,10 @@
   --ivory: var(--community-bg);
   --paper: var(--community-surface);
   --white: var(--community-surface);
-  --forest-950: #123447;
-  --forest-900: #19465e;
-  --forest-800: #245f80;
-  --forest-700: #245f80;
+  --forest-950: #103e32;
+  --forest-900: #104936;
+  --forest-800: #17634d;
+  --forest-700: #17634d;
   --forest-100: var(--community-green-soft);
   --forest-50: var(--community-green-soft);
   --orange-600: var(--community-orange-ink);
@@ -65,17 +65,17 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --community-bg: #171c21;
-    --community-surface: #222a31;
-    --community-elevated: #303b44;
+    --community-bg: #121d19;
+    --community-surface: #1c2b25;
+    --community-elevated: #293c34;
     --community-ink: #f1f4f6;
     --community-muted: #c1cbd2;
-    --community-line: #485862;
+    --community-line: #465e53;
     --community-line-strong: #6e8877;
     --community-orange-soft: #382b1f;
     --community-orange-ink: #ffba70;
-    --community-green-soft: #203743;
-    --community-green-ink: #a5d4ed;
+    --community-green-soft: #203f35;
+    --community-green-ink: #98dfbf;
     --community-blue-soft: #1c3240;
     --community-blue-ink: #7ed0fa;
     --community-on-blue: #062436;
@@ -98,17 +98,17 @@
 /* Explicit dark uses the same tokens as automatic dark above. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --community-bg: #171c21;
-  --community-surface: #222a31;
-  --community-elevated: #303b44;
+  --community-bg: #121d19;
+  --community-surface: #1c2b25;
+  --community-elevated: #293c34;
   --community-ink: #f1f4f6;
   --community-muted: #c1cbd2;
-  --community-line: #485862;
+  --community-line: #465e53;
   --community-line-strong: #6e8877;
   --community-orange-soft: #382b1f;
   --community-orange-ink: #ffba70;
-  --community-green-soft: #203743;
-  --community-green-ink: #a5d4ed;
+  --community-green-soft: #203f35;
+  --community-green-ink: #98dfbf;
   --community-blue-soft: #1c3240;
   --community-blue-ink: #7ed0fa;
   --community-on-blue: #062436;

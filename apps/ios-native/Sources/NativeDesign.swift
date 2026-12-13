@@ -34,18 +34,25 @@ enum NativePalette {
             return UIColor(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
         })
     }
-    static let canvas = token(0xf7f6f2, 0x171c21)
-    static let surface = token(0xffffff, 0x222a31)
-    static let ink = token(0x292a2e, 0xf1f4f6)
-    static let muted = token(0x505258, 0xc1cbd2)
-    static let line = token(0xdddee1, 0x485862)
-    static let forest = token(0x245f80, 0xa5d4ed)
-    static let solidGreen = token(0x245f80, 0x245f80)
+    static let canvas = token(0xf7f6f2, 0x121d19)
+    static let surface = token(0xffffff, 0x1c2b25)
+    static let ink = token(0x202e28, 0xf1f4f6)
+    static let muted = token(0x516159, 0xc1cbd2)
+    static let line = token(0xdedfd8, 0x465e53)
+    static let forest = token(0x17634d, 0x98dfbf)
+    static let solidGreen = token(0x17634d, 0x17634d)
     static let orange = token(0x9e4c00, 0xffba70)
     static let blue = token(0x206a83, 0x7ed0fa)
     static let noticeAccent = token(0xfc8401, 0xfc8401)
     static let leafAccent = token(0x67b42a, 0x67b42a)
     static let skyAccent = token(0x0498e1, 0x0498e1)
+}
+
+enum NativeCommunityChrome {
+    static let canvas = NativePalette.canvas
+    static let card = NativePalette.surface
+    static let accent = NativePalette.forest
+    static let rule = NativePalette.line
 }
 
 struct NativeBrandHeader: View {

@@ -1,0 +1,87 @@
+:root {
+  --bulletin-display: system-ui, sans-serif;
+  --bulletin-paper: var(--paper);
+  --bulletin-ink: var(--ink);
+}
+
+.app-shell--community, .auth-page--community-entry {
+  font-family: var(--bulletin-display);
+  letter-spacing: -.015em;
+  background: var(--community-bg);
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.app-shell--community :is(h1, h2, h3), .auth-page--community-entry h1 {
+  font-family: inherit;
+  letter-spacing: -.035em;
+  line-height: 1.35;
+}
+
+.app-shell--community :is(.home-widget, .event-card, .chat-list-card, .community-account-identity, .community-account-settings, .channel-panel) {
+  background: var(--community-surface);
+  border: 1px solid var(--community-line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.member-home-page .home-widget__heading {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--community-line);
+}
+
+.member-home-page .home-notice__card {
+  background: var(--community-orange-soft);
+  border-inline-start: 3px solid var(--community-orange);
+  border-radius: 4px 12px 12px 4px;
+  padding: 14px 16px;
+}
+
+.app-shell--community :is(.home-feed__post-link, .conversation-row, .community-account-settings nav a) {
+  min-height: 56px;
+  padding-block: 14px;
+  line-height: 1.5;
+}
+
+.member-home-page .home-feed__title {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.app-shell--community :is(.desktop-nav a, .event-scope-filter button, .channel-tabs a) {
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.app-shell--community :is(.desktop-nav, .community-bottom-nav, .event-scope-filter, .channel-tabs) :is(.active, [aria-current='page'], [aria-pressed='true']) {
+  color: var(--community-green-ink);
+  background: var(--community-green-soft);
+  border-radius: 12px;
+  font-weight: 750;
+}
+
+.app-shell--community .community-bottom-nav a.active svg {
+  stroke-width: 2.3;
+}
+
+.app-shell--community .event-card {
+  border-top: 3px solid var(--community-blue);
+}
+
+:is(.auth-page--community-entry, .app-shell--community) .button--primary {
+  min-height: 48px;
+  background: var(--community-solid-green);
+  color: white;
+  border-radius: 12px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .app-shell--community :is(.conversation-row, .home-feed__post-link, .community-account-settings nav a):hover {
+    background: var(--community-green-soft);
+  }
+}
