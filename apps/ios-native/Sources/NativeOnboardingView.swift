@@ -20,6 +20,7 @@ struct NativeOnboardingView: View {
     @State private var officeRequests: [NativeScopedOfficeChoice] = []
     @State private var clientRequestID = UUID().uuidString
     @State private var uncertainSubmission = false
+    @State private var signupStep = 0
     private let officeOptions = [("president", "회장"), ("vice_president", "부회장"), ("general_secretary", "총무"), ("secretary", "서기"), ("treasurer", "회계")]
     private var application: [String: Any] {
         (session.context["latest_application"] ?? session.context["pending_application"]) as? [String: Any] ?? [:]
@@ -43,17 +44,12 @@ struct NativeOnboardingView: View {
                 if pending { pendingSections }
                 else {
                     Section {
-                        NativeBrandHeader().padding(.vertical, 8)
-                        Text("가입 설정 · 소속과 역할 확인").font(.caption.weight(.semibold)).foregroundStyle(NativePalette.orange)
-                        Text("어느 공동체와 함께하시나요?").font(.title2.bold())
-                        Text("소속 교회와 역할을 선택하면 담당자의 확인 후 모든 기능을 이용할 수 있어요.").font(.subheadline).foregroundStyle(NativePalette.muted)
+                        Text(signupStep == 0 ? "소속 교회를 선택해 주세요" : "가입 신청 정보를 입력해 주세요").font(.title2.bold())
+                        Text(signupStep == 0 ? "노회를 먼저 선택한 다음 소속 교회를 선택해 주세요." : "선택한 교회에 제출할 이름과 역할을 확인해 주세요.")
+                            .font(.subheadline).foregroundStyle(NativePalette.muted)
                     }
                     Group {
-                    Section("본인 이름") {
-                        TextField("교회에서 사용하는 이름", text: $name).textContentType(.name)
-                        Text("Google 계정 이름 대신 소속 확인에 사용할 이름을 직접 입력해 주세요.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                    if signupStep == 0 {
                     Section("1 · 소속 노회와 교회") {
                         if loading { ProgressView("교회 목록을 불러오고 있습니다") }
                         Picker("노회", selection: $presbytery) {
@@ -67,6 +63,24 @@ struct NativeOnboardingView: View {
                             }
                         }.disabled(presbytery.isEmpty)
                         Text("선택한 소속은 가입 승인 전까지 권한을 부여하지 않습니다.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Section {
+                        Button("다음") { signupStep = 1 }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .disabled(loading || presbytery.isEmpty || !churches.contains(where: { nativeText($0, "id") == churchID }))
+                        if let error { Text(error).foregroundStyle(.red) }
+                        Button("교회 목록 다시 불러오기") { Task { await load() } }.disabled(submitting)
+                    }
+                    } else {
+                    Section("선택한 소속") {
+                        Text(presbytery)
+                        Text(churches.first(where: { nativeText($0, "id") == churchID }).map { nativeText($0, "display_name") } ?? "교회 선택 필요")
+                        Button("소속 변경") { signupStep = 0 }.disabled(uncertainSubmission)
+                    }
+                    Section("본인 이름") {
+                        TextField("교회에서 사용하는 이름", text: $name).textContentType(.name)
+                        Text("Google 계정 이름 대신 소속 확인에 사용할 이름을 직접 입력해 주세요.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Section("2 · 신청할 역할") {
@@ -110,7 +124,9 @@ struct NativeOnboardingView: View {
                         TextField("소속 확인에 필요한 내용을 적어 주세요", text: $note, axis: .vertical).lineLimit(3...8)
                         Text("\(note.count)/2000자").font(.caption).foregroundStyle(.secondary)
                     }
+                    }
                     }.disabled(uncertainSubmission)
+                    if signupStep == 1 {
                     Section {
                         Button("가입 승인 요청") { Task { await submit() } }.frame(minHeight: 44).disabled(!canSubmit)
                         if submitting { ProgressView("가입 신청을 저장하고 있습니다") }
@@ -121,11 +137,13 @@ struct NativeOnboardingView: View {
                         }
                         Button("교회 목록 다시 불러오기") { Task { await load() } }.disabled(submitting || uncertainSubmission)
                     }
+                    }
                 }
                 Section {
                     Button("로그아웃", role: .destructive) { Task { await session.signOut() } }.disabled(submitting).frame(minHeight: 44)
                 }
             }.disabled(submitting).navigationTitle(pending ? "승인 대기" : "교회 가입 신청").nativePageStyle()
+                .tint(NativeCommunityChrome.accent)
                 .task { if !pending { await load() } }
         }
     }

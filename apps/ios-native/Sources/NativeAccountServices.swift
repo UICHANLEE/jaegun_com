@@ -155,7 +155,16 @@ struct NativeAccountDeletionView: View {
             if let error = session.error { Text(error).foregroundStyle(.red) }
             if let notice = model.notice { Text(notice) }
             Section("계정 삭제") {
-                Text("삭제를 요청하면 공동체 접근이 중지되고 14일 유예 후 계정이 삭제됩니다. 법적 보존 대상과 공유된 자료는 개인정보 처리방침의 보존·삭제 기준을 따릅니다.")
+                Label {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("계정 삭제 안내").font(.headline)
+                        Text("삭제를 요청하면 공동체 접근이 중지되고 14일 유예 후 계정이 삭제됩니다. 법적 보존 대상과 공유된 자료는 개인정보 처리방침의 보존·삭제 기준을 따릅니다.")
+                            .font(.subheadline).foregroundStyle(NativePalette.muted)
+                    }
+                } icon: {
+                    Image(systemName: "calendar.badge.exclamationmark")
+                        .font(.title3).foregroundStyle(NativeCommunityChrome.accent)
+                }
                 if nativeText(model.deletion, "status") == "pending" {
                     LabeledContent("상태", value: "삭제 예약됨")
                     Text("예정 시각: " + nativeText(model.deletion, "scheduled_for"))
@@ -175,7 +184,7 @@ struct NativeAccountDeletionView: View {
                 }
             }
             Button("예약 상태 다시 확인") { Task { await model.load(session) } }.frame(minHeight: 44)
-        }.navigationTitle("계정 삭제").navigationBarTitleDisplayMode(.inline).nativePageStyle()
+        }.navigationTitle("계정 삭제").navigationBarTitleDisplayMode(.inline).nativePageStyle().tint(NativeCommunityChrome.accent)
             .disabled(model.busy || session.loading).overlay { if model.busy { ProgressView() } }
             .task(id: session.sessionGeneration) { model.clear(); password = ""; await model.load(session) }
             .onDisappear { password = ""; confirmation = ""; reason = ""; model.clear() }

@@ -8,9 +8,20 @@ struct NativeManagementHubView: View {
     var body: some View {
         List {
             Section(title) {
-                NavigationLink("가입·직책 신청 심사") { NativeApprovalOperationsView() }
-                if !NativeReleaseScope.coreV1 { NavigationLink("조직·임원·부서·권한 위임") { NativeGovernanceView() } }
-                NavigationLink("일정·모임 관리") { NativeEventOperationsView() }
+                NavigationLink { NativeApprovalOperationsView() } label: {
+                    Label("가입·직책 신청 심사", systemImage: "person.badge.shield.checkmark")
+                        .frame(minHeight: 44)
+                }
+                if !NativeReleaseScope.coreV1 {
+                    NavigationLink { NativeGovernanceView() } label: {
+                        Label("조직·임원·부서·권한 위임", systemImage: "person.3")
+                            .frame(minHeight: 44)
+                    }
+                }
+                NavigationLink { NativeEventOperationsView() } label: {
+                    Label("일정·모임 관리", systemImage: "calendar")
+                        .frame(minHeight: 44)
+                }
             }
             if !NativeReleaseScope.coreV1 && role == "executive" {
                 Section("임원 기록") {
@@ -33,6 +44,7 @@ struct NativeManagementHubView: View {
             Section {
                 Text("조회에는 인증 앱 등록이나 Google 재인증이 필요하지 않습니다. 권한 변경 등 민감한 작업은 버튼 실행 전에 최근 Google 본인 확인이 필요합니다.").font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle(title).navigationBarTitleDisplayMode(.inline).nativePageStyle()
+        }.listStyle(.insetGrouped).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .nativePageStyle().tint(NativeCommunityChrome.accent)
     }
 }

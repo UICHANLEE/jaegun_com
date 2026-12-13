@@ -153,7 +153,10 @@ struct NativeBoardComposerView: View {
             }.disabled(model.busy || model.pending || !model.attachments.isEmpty)
             Section("작성 내용") {
                 TextField("제목 (200자 이내)", text: $model.title)
-                TextField("내용을 입력해 주세요", text: $model.body, axis: .vertical).lineLimit(8...20)
+                    .font(.headline)
+                    .frame(minHeight: 44)
+                TextField("공동체와 나눌 내용을 입력해 주세요", text: $model.body, axis: .vertical)
+                    .lineLimit(8...20)
                 Text("제목 \(model.title.unicodeScalars.count)/200 · 내용 \(model.body.unicodeScalars.count)/50,000자")
                     .font(.caption).foregroundStyle(.secondary)
             }.disabled(model.busy || model.pending)
@@ -173,11 +176,22 @@ struct NativeBoardComposerView: View {
                         .frame(minHeight: 44).disabled(model.busy)
                 }
             }
-        }.navigationTitle("글쓰기").tint(NativePalette.blue)
+        }.navigationTitle("게시글 작성").navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .nativePageStyle().tint(NativeCommunityChrome.accent)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() }.disabled(model.busy) }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if !model.pending { Button("내용 비우기", role: .destructive) { discardConfirmation = true }.disabled(model.busy) }
+                    Button(model.pending ? "확인" : "등록") {
+                        Task { await model.publish(session, boards: boards) }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(model.busy || identity == nil || model.boardID.isEmpty || !NativeBoardPolicy.postInput(title: model.title, body: model.body))
+                }
+                ToolbarItem(placement: .bottomBar) {
+                    if !model.pending {
+                        Button("내용 비우기", role: .destructive) { discardConfirmation = true }.disabled(model.busy)
+                    }
                 }
             }
             .interactiveDismissDisabled(model.busy)

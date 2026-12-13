@@ -108,7 +108,7 @@ export function classifyRequiredConsentDocuments(
   }
   const version = documents[0]?.version;
   if (sameKeys(keys, CURRENT_REQUIRED_CONSENT_KEYS)
-    && (version === LEGAL_DOCUMENT_VERSION || version === "2026-10-14" || version === "2026-08-30")
+    && (version === LEGAL_DOCUMENT_VERSION || version === "2026-11-23" || version === "2026-10-14" || version === "2026-08-30")
     && documents.every((document) => document.version === version)) {
     return "independent-v2";
   }

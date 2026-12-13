@@ -147,6 +147,8 @@ export function EventCalendarPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [month, setMonth] = useState(() => seoulDay(getServerNow()).slice(0, 7));
   const [selectedDay, setSelectedDay] = useState(() => seoulDay(getServerNow()));
+  const [calendarExpanded, setCalendarExpanded] = useState(false);
+  const calendarToggleRef = useRef<HTMLButtonElement>(null);
   const days = useMemo(() => calendarDays(month), [month]);
 
   useEffect(() => {
@@ -212,6 +214,12 @@ export function EventCalendarPage() {
         </div>
       ) : null}
       <section className="event-calendar" aria-label="월간 일정">
+        <button ref={calendarToggleRef} className="event-calendar__toggle" type="button" aria-expanded={calendarExpanded} aria-controls="event-calendar-picker" onClick={() => setCalendarExpanded((open) => !open)}>
+          <CalendarBlank aria-hidden="true" />
+          <span>날짜 선택 <strong>{selectedDay.replaceAll("-", ".")}</strong></span>
+          <span aria-hidden="true">{calendarExpanded ? "접기" : "달력 보기"}</span>
+        </button>
+        <div id="event-calendar-picker" hidden={!calendarExpanded}>
         <div className="event-calendar__toolbar">
           <button type="button" aria-label="이전 달" onClick={() => changeMonth(shiftCalendarMonth(month, -1))}>‹</button>
           <h2 aria-live="polite">{month.slice(0, 4)}년 {Number(month.slice(5))}월</h2>
@@ -225,10 +233,11 @@ export function EventCalendarPage() {
             return <button type="button" key={day} aria-pressed={day === selectedDay}
               aria-current={day === today ? "date" : undefined}
               aria-label={`${day}, 일정 ${count}개`} className={day.startsWith(month) ? "" : "event-calendar__outside"}
-              onClick={() => setSelectedDay(day)}>
+              onClick={() => { setSelectedDay(day); setCalendarExpanded(false); calendarToggleRef.current?.focus(); }}>
               <span>{Number(day.slice(-2))}</span><small>{count ? `${count}개` : "\u00a0"}</small>
             </button>;
           })}
+        </div>
         </div>
       </section>
       <h2 className="event-calendar__selected">{selectedDay.replaceAll("-", ".")} 일정</h2>
@@ -238,7 +247,7 @@ export function EventCalendarPage() {
       ) : !error && selectedEvents.length ? (
         <div className="event-list">{selectedEvents.map((occurrence) => <EventCard key={occurrence.occurrenceId} occurrence={occurrence} />)}</div>
       ) : !error ? (
-        <EmptyState icon={<CalendarBlank />} title="선택한 날짜에 일정이 없어요" description="달력에서 다른 날짜를 선택해 보세요." action={canManage ? <Link className="button button--secondary" to="/manage/events/new">일정 만들기</Link> : undefined} />
+        <EmptyState icon={<CalendarBlank />} title="선택한 날짜에 일정이 없어요" description="날짜 선택을 눌러 다른 날짜를 확인해 보세요." action={canManage ? <Link className="button button--secondary" to="/manage/events/new">일정 만들기</Link> : undefined} />
       ) : null}
     </div>
   );

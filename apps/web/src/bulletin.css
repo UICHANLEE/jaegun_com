@@ -88,3 +88,152 @@
   color: var(--bulletin-ink);
   box-shadow: inset 3px 0 var(--community-orange);
 }
+
+/* Compact, list-led community views: keep the member's widget order and data. */
+:root .app-shell--community .member-home-page {
+  background: transparent;
+}
+:root .app-shell--community .home-widget {
+  padding-block: 20px;
+}
+:root .app-shell--community .home-widget__heading {
+  align-items: center;
+}
+:root .app-shell--community .home-feed__post-link {
+  padding-block: 13px;
+}
+:root .app-shell--community .home-feed__title,
+:root .app-shell--community .home-notice__title {
+  overflow-wrap: anywhere;
+}
+:root .app-shell--community .home-notice__card {
+  border: 1px solid var(--community-line);
+  border-inline-start: 4px solid var(--community-orange);
+  border-radius: 8px;
+  background: var(--community-surface);
+}
+:root .app-shell--community .event-scope-filter {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+:root .app-shell--community .event-scope-filter button {
+  white-space: normal;
+  line-height: 1.35;
+}
+:root .app-shell--community .event-card {
+  box-shadow: none;
+}
+:root .app-shell--community .event-card__copy > small {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  :root .app-shell--community .event-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+  :root .app-shell--community .event-card__response {
+    grid-column: 2;
+    justify-self: start;
+    white-space: normal;
+  }
+  :root .app-shell--community .member-home-edition {
+    flex: 0 1 auto;
+  }
+}
+
+/* Selected Stitch direction: restrained gold and silver in dark appearance. */
+:root[data-theme="dark"] .app-shell--community {
+  --bulletin-paper: #10131a;
+  --bulletin-ink: #f5f6f8;
+  --bulletin-rule: #46505f;
+  --community-orange: #d4af37;
+  --community-orange-ink: #f2ca50;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app-shell--community {
+    --bulletin-paper: #10131a;
+    --bulletin-ink: #f5f6f8;
+    --bulletin-rule: #46505f;
+    --community-orange: #d4af37;
+    --community-orange-ink: #f2ca50;
+  }
+}
+
+/* A compact calendar leaves more space for the selected day's events. */
+@media (max-width: 719px) {
+  :root .app-shell--community .event-page .page-intro { margin-bottom: 12px; }
+  :root .app-shell--community .event-calendar { margin-bottom: 12px; padding-block: 8px; }
+  :root .app-shell--community .event-calendar__toolbar { margin-bottom: 4px; }
+  :root .app-shell--community .event-calendar__weekday { padding-block: 5px; }
+  :root .app-shell--community .event-calendar__grid button { min-height: 44px; gap: 0; }
+  :root .app-shell--community .event-calendar__selected { margin-block: 12px; }
+}
+
+/* Shared, understated surfaces across feed, messages, and account. */
+:root .app-shell--community :is(.chat-list-card, .community-account-identity, .channel-panel) {
+  border: 1px solid var(--community-line);
+  border-radius: 12px;
+  background: var(--community-surface);
+  box-shadow: none;
+}
+:root .app-shell--community :is(.conversation-row, .community-account-settings nav a) {
+  min-height: 56px;
+  border-color: var(--community-line);
+}
+:root .app-shell--community .conversation-row__copy :is(strong, p) {
+  overflow-wrap: anywhere;
+}
+:root .app-shell--community .channel-tabs {
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--community-line);
+}
+:root .app-shell--community .channel-tabs a {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 8px 16px;
+  color: var(--community-muted);
+  background: transparent;
+}
+:root .app-shell--community .channel-tabs a[aria-current="page"] {
+  border-bottom-color: var(--community-orange);
+  color: var(--community-ink);
+  background: transparent;
+  font-weight: 700;
+}
+:root .app-shell--community :is(.event-card, .post-card, .channel-panel, .community-account-identity) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:root .app-shell--community :is(.event-calendar button, .channel-tabs a, .conversation-row):focus-visible {
+  outline: 3px solid var(--community-focus);
+  outline-offset: 2px;
+}
+
+/* Gold denotes the current location/selection in the dark Stitch direction. */
+:root[data-theme="dark"] .app-shell--community :is(.community-bottom-nav a.active, .community-bottom-nav a.active svg) {
+  color: #f2ca50;
+}
+:root[data-theme="dark"] .app-shell--community .event-calendar__grid button[aria-pressed="true"] {
+  color: #10131a;
+  background: #f2ca50;
+}
+:root[data-theme="dark"] .app-shell--community .event-calendar__grid button[aria-pressed="true"] small {
+  color: #10131a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app-shell--community :is(.community-bottom-nav a.active, .community-bottom-nav a.active svg) {
+    color: #f2ca50;
+  }
+  :root:not([data-theme="light"]) .app-shell--community .event-calendar__grid button[aria-pressed="true"] {
+    color: #10131a;
+    background: #f2ca50;
+  }
+  :root:not([data-theme="light"]) .app-shell--community .event-calendar__grid button[aria-pressed="true"] small {
+    color: #10131a;
+  }
+}

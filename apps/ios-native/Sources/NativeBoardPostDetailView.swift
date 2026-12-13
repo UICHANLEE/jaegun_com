@@ -37,17 +37,33 @@ struct NativeBoardPostDetailView: View {
                 Button("게시글·댓글 다시 불러오기") { Task { await load() } }.frame(minHeight: 44)
             }
             if let post = visiblePost {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(nativeText(post, "title")).font(.title2.bold())
-                    Text(nativeText(post, "author_label", fallback: "공동체 회원")).font(.subheadline).foregroundStyle(.secondary)
-                    if !nativeText(post, "published_at").isEmpty {
-                        Text(nativeText(post, "published_at").prefix(10)).font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label("게시글", systemImage: "text.bubble")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(NativeCommunityChrome.accent)
+                        Spacer(minLength: 8)
+                        if !nativeText(post, "published_at").isEmpty {
+                            Text(nativeText(post, "published_at").prefix(10))
+                                .font(.caption).foregroundStyle(NativePalette.muted)
+                        }
                     }
+                    Label(nativeText(post, "author_label", fallback: "공동체 회원"), systemImage: "person.crop.circle")
+                        .font(.subheadline.weight(.semibold))
+                    Text(nativeText(post, "title")).font(.title2.bold())
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(nativeText(post, "body")).textSelection(.enabled)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
-                ForEach(media.indices, id: \.self) { index in
-                    NativeMediaView(path: nativeText(media[index], "storage_path"), kind: nativeText(media[index], "kind"))
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(media.indices, id: \.self) { index in
+                        NativeMediaView(path: nativeText(media[index], "storage_path"), kind: nativeText(media[index], "kind"))
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(NativeCommunityChrome.rule) }
+                .padding(.vertical, 8)
+                .listRowSeparator(.hidden)
                 NativeBoardPostActions(post: post, media: media) { await load() }
                 Section("댓글") {
                     if comments.isEmpty && !loading { Text("아직 댓글이 없습니다.").foregroundStyle(.secondary) }
@@ -64,7 +80,13 @@ struct NativeBoardPostDetailView: View {
                                 NavigationLink("댓글 신고") { NativeSafetyReportView(targetType: "comment", targetID: nativeText(comment, "id"), targetLabel: "댓글") }
                                 NativeCommentBlockButton(commentID: nativeText(comment, "id")) { await load() }
                             }
-                        }.padding(.vertical, 6)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(NativeCommunityChrome.rule) }
+                        .padding(.vertical, 4)
+                        .listRowSeparator(.hidden)
                     }
                     if hasMore {
                         Button("댓글 더 보기") { Task { await load(append: true) } }.frame(minHeight: 44).disabled(loading)
@@ -92,7 +114,7 @@ struct NativeBoardPostDetailView: View {
                 }
             }
         }.listStyle(.plain).navigationTitle("게시글").navigationBarTitleDisplayMode(.inline)
-            .nativePageStyle().tint(NativePalette.blue).refreshable { await load() }
+            .nativePageStyle().tint(NativeCommunityChrome.accent).refreshable { await load() }
             .task(id: identity?.key) { clear(); await load() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {

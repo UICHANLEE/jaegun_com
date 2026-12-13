@@ -182,9 +182,16 @@ describe("event pages", () => {
     render(<MemoryRouter><EventCalendarPage /></MemoryRouter>);
     expect(await screen.findByRole("link", { name: /정원 테스트/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /다음 날 모임/ })).not.toBeInTheDocument();
+    const calendarToggle = screen.getByRole("button", { name: /날짜 선택/ });
+    expect(calendarToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "다음 달" })).not.toBeInTheDocument();
+    fireEvent.click(calendarToggle);
+    expect(calendarToggle).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(screen.getByRole("button", { name: /2099-10-02, 일정/ }));
     expect(screen.getByRole("link", { name: /다음 날 모임/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /정원 테스트/ })).not.toBeInTheDocument();
+    expect(calendarToggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(calendarToggle);
     fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
     await waitFor(() => expect(screen.queryByRole("link", { name: /다음 날 모임/ })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "이전 달" })).toBeEnabled();

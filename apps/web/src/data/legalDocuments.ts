@@ -1,4 +1,5 @@
-export const LEGAL_DOCUMENT_VERSION = "2026-11-23";
+export const LEGAL_DOCUMENT_VERSION = "2026-12-05";
+const APPLE_LEGAL_DOCUMENT_VERSION = "2026-11-23";
 const GOOGLE_LEGAL_DOCUMENT_VERSION = "2026-10-14";
 export const LEGACY_LEGAL_DOCUMENT_VERSION = "2026-08-27";
 
@@ -388,9 +389,9 @@ export const FROZEN_TERMS_DOCUMENT_2026_08_27: LegalDocumentDefinition = {
   ],
 };
 
-export const PRIVACY_DOCUMENT: LegalDocumentDefinition = {
+const APPLE_PRIVACY_DOCUMENT: LegalDocumentDefinition = {
   ...FROZEN_PRIVACY_DOCUMENT_2026_10_14,
-  version: LEGAL_DOCUMENT_VERSION,
+  version: APPLE_LEGAL_DOCUMENT_VERSION,
   sections: [
     {
       heading: "수집·이용하는 개인정보",
@@ -409,14 +410,14 @@ export const PRIVACY_DOCUMENT: LegalDocumentDefinition = {
   ],
 };
 
-export const SENSITIVE_INFORMATION_DOCUMENT: LegalDocumentDefinition = {
+const APPLE_SENSITIVE_INFORMATION_DOCUMENT: LegalDocumentDefinition = {
   ...FROZEN_SENSITIVE_INFORMATION_DOCUMENT_2026_10_14,
-  version: LEGAL_DOCUMENT_VERSION,
+  version: APPLE_LEGAL_DOCUMENT_VERSION,
 };
 
-export const OVERSEAS_TRANSFER_DOCUMENT: LegalDocumentDefinition = {
+const APPLE_OVERSEAS_TRANSFER_DOCUMENT: LegalDocumentDefinition = {
   ...FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14,
-  version: LEGAL_DOCUMENT_VERSION,
+  version: APPLE_LEGAL_DOCUMENT_VERSION,
   sections: [
     ...FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14.sections.slice(0, 4),
     {
@@ -436,9 +437,9 @@ export const OVERSEAS_TRANSFER_DOCUMENT: LegalDocumentDefinition = {
   ],
 };
 
-export const TERMS_DOCUMENT: LegalDocumentDefinition = {
+const APPLE_TERMS_DOCUMENT: LegalDocumentDefinition = {
   ...FROZEN_TERMS_DOCUMENT_2026_10_14,
-  version: LEGAL_DOCUMENT_VERSION,
+  version: APPLE_LEGAL_DOCUMENT_VERSION,
   sections: [
     {
       heading: "가입 연령과 계정",
@@ -448,10 +449,29 @@ export const TERMS_DOCUMENT: LegalDocumentDefinition = {
   ],
 };
 
-export const COMMUNITY_DOCUMENT: LegalDocumentDefinition = {
+const APPLE_COMMUNITY_DOCUMENT: LegalDocumentDefinition = {
   ...FROZEN_COMMUNITY_DOCUMENT_2026_10_14,
-  version: LEGAL_DOCUMENT_VERSION,
+  version: APPLE_LEGAL_DOCUMENT_VERSION,
 };
+
+// The prior versions are immutable consent evidence. Change contact details only
+// in a new version, so an older acceptance never represents different text.
+function withCurrentContact(document: LegalDocumentDefinition): LegalDocumentDefinition {
+  return {
+    ...document,
+    version: LEGAL_DOCUMENT_VERSION,
+    sections: document.sections.map((section) => ({
+      ...section,
+      body: section.body.replaceAll("chaos990562@gmail.com", "chanporation@gmail.com"),
+    })),
+  };
+}
+
+export const PRIVACY_DOCUMENT = withCurrentContact(APPLE_PRIVACY_DOCUMENT);
+export const SENSITIVE_INFORMATION_DOCUMENT = withCurrentContact(APPLE_SENSITIVE_INFORMATION_DOCUMENT);
+export const OVERSEAS_TRANSFER_DOCUMENT = withCurrentContact(APPLE_OVERSEAS_TRANSFER_DOCUMENT);
+export const TERMS_DOCUMENT = withCurrentContact(APPLE_TERMS_DOCUMENT);
+export const COMMUNITY_DOCUMENT = withCurrentContact(APPLE_COMMUNITY_DOCUMENT);
 
 export const CURRENT_LEGAL_DOCUMENTS = [
   PRIVACY_DOCUMENT,
@@ -462,6 +482,11 @@ export const CURRENT_LEGAL_DOCUMENTS = [
 ] as const;
 
 export const HISTORICAL_LEGAL_DOCUMENTS = [
+  APPLE_PRIVACY_DOCUMENT,
+  APPLE_SENSITIVE_INFORMATION_DOCUMENT,
+  APPLE_OVERSEAS_TRANSFER_DOCUMENT,
+  APPLE_TERMS_DOCUMENT,
+  APPLE_COMMUNITY_DOCUMENT,
   FROZEN_PRIVACY_DOCUMENT_2026_10_14,
   FROZEN_SENSITIVE_INFORMATION_DOCUMENT_2026_10_14,
   FROZEN_OVERSEAS_TRANSFER_DOCUMENT_2026_10_14,
@@ -484,6 +509,11 @@ export const LEGAL_DOCUMENT_REGISTRY: readonly LegalDocumentDefinition[] = [
 
 /** Canonical database consent digests, keyed as `${document_key}@${version}`. */
 export const LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION: Readonly<Record<string, string>> = {
+  "privacy_policy@2026-12-05": "6bb980421e433d7260e60b667ee40b217a379b609a513f9f77d81bb5a3619683",
+  "sensitive_information@2026-12-05": "bd0b2767a3054cde884d64a7d4da0c66d74dcb08405407984b79cb56b436c947",
+  "overseas_transfer@2026-12-05": "767aa291e06dd653450dcc8287efb5f3457165237572d84198ad4e0f4f8553e0",
+  "terms_of_service@2026-12-05": "e680e8da7680dfacee12c5de412d57fff6f98c1d72569fdb4403c72c3424d65a",
+  "community_guidelines@2026-12-05": "7e2a219291c6a412cc80cd62ec539f0f77e67459dd7e45c5e9ec9b39aa6bc78b",
   "privacy_policy@2026-11-23": "52ef32fc887c4fc51a5deb143df0e44b28dc14e85ed3ce9d6cae4f4485b5bbb2",
   "sensitive_information@2026-11-23": "160090cb072a66a547a9dc64f5b19a76d03ae4d9c6611b31c7c0c876d1569748",
   "overseas_transfer@2026-11-23": "b40a2772f48c8f17809a8fdbb69cc13c53325806b0107dc77466b595310a6a65",
@@ -505,6 +535,11 @@ export const LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION: Readonly<Record<string, strin
 
 /** Database metadata titles; historical privacy intentionally differs from its UI title. */
 export const LEGAL_DOCUMENT_DATABASE_TITLE_BY_KEY_VERSION: Readonly<Record<string, string>> = {
+  "privacy_policy@2026-12-05": "개인정보 수집·이용 동의",
+  "sensitive_information@2026-12-05": "종교 관련 민감정보 처리 동의",
+  "overseas_transfer@2026-12-05": "개인정보 국외 이전 동의",
+  "terms_of_service@2026-12-05": "이용약관 및 만 14세 이상 확인",
+  "community_guidelines@2026-12-05": "공동체 운영정책",
   "privacy_policy@2026-11-23": "개인정보 수집·이용 동의",
   "sensitive_information@2026-11-23": "종교 관련 민감정보 처리 동의",
   "overseas_transfer@2026-11-23": "개인정보 국외 이전 동의",

@@ -50,9 +50,9 @@ private struct NativeCommunityTabWorkspace: View {
         }
         // Let UITabBar own its actual safe area and keyboard transitions. An
         // inset outside TabView is not reliably propagated to retained stacks.
-        .toolbarBackground(NativePalette.surface, for: .tabBar)
+        .toolbarBackground(NativeCommunityChrome.canvas, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .tint(NativePalette.blue)
+        .tint(NativeCommunityChrome.accent)
     }
     private func tabRoot<Content: View>(_ id: String, @ViewBuilder content: () -> Content) -> some View {
         NavigationStack {
@@ -72,11 +72,36 @@ private struct NativeCommunityTabWorkspace: View {
 
 struct NativeMoreView: View {
     let isManager: Bool
+    @EnvironmentObject private var session: NativeSession
     var body: some View {
-        List {
+        let profile = session.context["profile"] as? [String: Any] ?? [:]
+        let membership = session.context["membership"] as? [String: Any] ?? [:]
+        return List {
+            Section {
+                NavigationLink { NativeProfileView() } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "person.crop.circle")
+                            .font(.title2).foregroundStyle(NativeCommunityChrome.accent)
+                            .frame(width: 52, height: 52)
+                            .background(NativeCommunityChrome.canvas, in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(nativeText(profile, "display_name", fallback: "내 정보"))
+                                .font(.headline.weight(.bold))
+                            if !nativeText(membership, "organization_name").isEmpty {
+                                Text(nativeText(membership, "organization_name"))
+                                    .font(.subheadline).foregroundStyle(NativePalette.muted)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 60)
+                }
+            }
             if isManager {
                 Section("내 역할의 관리 도구") {
-                    NavigationLink { NativeManagementHubView() } label: { Label("관리 화면", systemImage: "person.badge.shield.checkmark") }
+                NavigationLink { NativeManagementHubView() } label: { Label("관리 화면", systemImage: "person.badge.shield.checkmark").frame(minHeight: 44) }
                 }
             }
             if !NativeReleaseScope.coreV1 { Section("공동체") {
@@ -88,8 +113,8 @@ struct NativeMoreView: View {
             NativeExecutiveRecordLinks()
             }
             Section("내 계정") {
-                NavigationLink { NativeProfileView() } label: { Label("내 정보·설정", systemImage: "person.crop.circle") }
-                NavigationLink { NativeChurchSummaryView() } label: { Label("내 소속 교회", systemImage: "building.2") }
+                NavigationLink { NativeProfileView() } label: { Label("내 정보·설정", systemImage: "person.crop.circle").frame(minHeight: 44) }
+                NavigationLink { NativeChurchSummaryView() } label: { Label("내 소속 교회", systemImage: "building.2").frame(minHeight: 44) }
                 NativeSignOutButton()
             }
             Section("화면 설정") {
@@ -97,6 +122,7 @@ struct NativeMoreView: View {
                 Text("선택한 화면 모드는 이 기기에만 저장됩니다.").font(.footnote).foregroundStyle(NativePalette.muted)
             }
         }.listStyle(.insetGrouped).navigationTitle("내 정보").nativePageStyle()
+            .tint(NativeCommunityChrome.accent)
     }
 }
 

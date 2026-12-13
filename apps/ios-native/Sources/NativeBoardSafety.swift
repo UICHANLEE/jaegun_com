@@ -16,18 +16,50 @@ struct NativeSafetyReportView: View {
     private let reasons = [("harassment", "괴롭힘"), ("spam", "스팸"), ("hate", "혐오"), ("sexual_content", "성적 콘텐츠"), ("violence", "폭력"), ("privacy", "개인정보"), ("impersonation", "사칭"), ("self_harm", "자해 위험"), ("other", "기타")]
     var body: some View {
         Form {
-            Section("신고 대상") { Text(targetLabel) }
+            Section("신고 대상") {
+                Label {
+                    Text(targetLabel).font(.headline)
+                } icon: {
+                    Image(systemName: "shield.lefthalf.filled")
+                        .foregroundStyle(NativeCommunityChrome.accent)
+                        .frame(width: 44, height: 44)
+                        .background(NativeCommunityChrome.canvas, in: Circle())
+                }
+            }
             Section("신고 사유") {
-                Picker("분류", selection: $reason) { ForEach(reasons, id: \.0) { Text($0.1).tag($0.0) } }
+                ForEach(reasons, id: \.0) { option in
+                    Button {
+                        reason = option.0
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: reason == option.0 ? "largecircle.fill.circle" : "circle")
+                                .foregroundStyle(reason == option.0 ? NativeCommunityChrome.accent : NativePalette.muted)
+                                .accessibilityHidden(true)
+                            Text(option.1).foregroundStyle(NativePalette.ink)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(reason == option.0 ? .isSelected : [])
+                }
                 TextField("설명 (2,000자 이내)", text: $details, axis: .vertical).lineLimit(4...10)
                 Text("신고한 대상의 최소 증거만 운영 담당자에게 제출됩니다. 신고가 다른 비공개 대화의 열람 권한을 만들지 않습니다.").font(.footnote).foregroundStyle(.secondary)
             }.disabled(busy || submitted)
             if let error { Section { Text(error).foregroundStyle(.red) } }
             Section {
                 if submitted { Text("신고가 접수되었습니다."); Button("닫기") { dismiss() } }
-                else { Button(busy ? "접수 중" : "신고 접수") { Task { await submit() } }.disabled(busy || details.count > 2000 || identity == nil) }
+                else {
+                    Button { Task { await submit() } } label: {
+                        Label(busy ? "접수 중" : "신고 접수", systemImage: "paperplane")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(NativeCommunityChrome.accent)
+                    .disabled(busy || details.count > 2000 || identity == nil)
+                }
             }
-        }.navigationTitle("신고").nativePageStyle()
+        }.navigationTitle("신고").nativePageStyle().tint(NativeCommunityChrome.accent)
             .onChange(of: identity?.key) { _, _ in ticket = UUID(); details = ""; error = nil; submitted = false; busy = false; dismiss() }
             .onDisappear { ticket = UUID() }
     }

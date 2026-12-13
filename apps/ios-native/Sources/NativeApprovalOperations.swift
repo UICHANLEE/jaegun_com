@@ -52,7 +52,15 @@ struct NativeApprovalOperationsView: View {
     var body: some View {
         List {
             Section {
-                Text("가입 승인").font(.title2.bold()).foregroundStyle(NativePalette.ink)
+                HStack(spacing: 8) {
+                    Label("가입 승인", systemImage: "person.badge.shield.checkmark")
+                        .font(.title2.bold()).foregroundStyle(NativePalette.ink)
+                    Spacer(minLength: 8)
+                    Text("대기 \(applications.count)건")
+                        .font(.caption.weight(.semibold)).foregroundStyle(NativeCommunityChrome.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(NativeCommunityChrome.card, in: Capsule())
+                }
                 if !NativeReleaseScope.coreV1 {
                     NavigationLink("총회·노회·교회·부서 직책 신청") { NativeOfficeRequestReviewView() }
                     NavigationLink("조직 트리·명단·임원·위임 관리") { NativeGovernanceView() }
@@ -77,25 +85,54 @@ struct NativeApprovalOperationsView: View {
                 ContentUnavailableView("확인할 신청이 없습니다", systemImage: "checkmark.circle", description: Text("권한 범위 안의 새 신청이 도착하면 표시됩니다."))
             }
             ForEach(visible, id: \.approvalIdentifier) { application in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(names[nativeText(application, "user_id")] ?? "가입 신청자").font(.headline)
-                    Text(churches[nativeText(application, "organization_id")] ?? "신청 교회").font(.subheadline).foregroundStyle(NativePalette.muted)
-                    Text(roleLabel(nativeText(application, "requested_role"))).font(.subheadline.weight(.semibold)).foregroundStyle(NativePalette.blue)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(systemName: "person.crop.circle")
+                            .font(.title2).foregroundStyle(NativeCommunityChrome.accent)
+                            .frame(width: 48, height: 48)
+                            .background(NativeCommunityChrome.canvas, in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(names[nativeText(application, "user_id")] ?? "가입 신청자").font(.headline)
+                            Text(churches[nativeText(application, "organization_id")] ?? "신청 교회").font(.subheadline).foregroundStyle(NativePalette.muted)
+                        }
+                        Spacer(minLength: 4)
+                        Text("승인 대기").font(.caption.weight(.semibold)).foregroundStyle(NativeCommunityChrome.accent)
+                    }
+                    Divider().overlay(NativeCommunityChrome.rule)
+                    HStack {
+                        Text(roleLabel(nativeText(application, "requested_role"))).font(.subheadline.weight(.semibold)).foregroundStyle(NativeCommunityChrome.accent)
+                        Spacer()
+                        if !nativeText(application, "created_at").isEmpty {
+                            Text(nativeText(application, "created_at").prefix(10)).font(.caption).foregroundStyle(NativePalette.muted)
+                        }
+                    }
                     if let offices = application["requested_executive_office_codes"] as? [String], !offices.isEmpty {
                         Text(offices.compactMap { NativeApprovalPolicy.officeLabels[$0] }.joined(separator: " · ")).font(.subheadline)
                     }
                     if let year = application["requested_service_year"] as? Int { Text("\(String(year))년 임원 신청").font(.caption).foregroundStyle(NativePalette.muted) }
-                    if !nativeText(application, "applicant_note").isEmpty { Text(nativeText(application, "applicant_note")).font(.subheadline).textSelection(.enabled) }
+                    if !nativeText(application, "applicant_note").isEmpty {
+                        Text(nativeText(application, "applicant_note")).font(.subheadline).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                            .background(NativeCommunityChrome.canvas, in: RoundedRectangle(cornerRadius: 10))
+                    }
                     if let issue = NativeApprovalPolicy.executiveIssue(application, year: serviceYear) { Text(issue).font(.footnote).foregroundStyle(NativePalette.orange) }
                     HStack {
-                        Button("반려", role: .destructive) { open(application, reject: true) }.buttonStyle(.bordered).frame(minHeight: 44)
-                        Spacer()
-                        Button("승인") { open(application, reject: false) }.buttonStyle(.borderedProminent).tint(NativePalette.solidGreen).frame(minHeight: 44)
+                        Button("반려", role: .destructive) { open(application, reject: true) }
+                            .frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.bordered)
+                        Button("승인") { open(application, reject: false) }
+                            .frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.borderedProminent).tint(NativeCommunityChrome.accent)
                             .disabled(NativeApprovalPolicy.executiveIssue(application, year: serviceYear) != nil)
                     }.disabled(working || loading || uncertainID != nil || !allowed)
-                }.padding(.vertical, 8)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(NativeCommunityChrome.rule) }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
-        }.listStyle(.plain).navigationTitle("가입 승인").nativePageStyle()
+        }.listStyle(.plain).navigationTitle("가입 승인").nativePageStyle().tint(NativeCommunityChrome.accent)
             .task { await load() }.refreshable { await reloadOrReconcile() }
             .sheet(item: $selected) { selection in
                 NavigationStack {

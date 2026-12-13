@@ -54,7 +54,8 @@ describe("event route integration", () => {
   it("opens the signed-in calendar with the five primary mobile destinations", async () => {
     setOrdinaryMember();
     const { container } = renderApp("/app/events");
-    await screen.findByRole("button", { name: "다음 달" }, { timeout: LAZY_ROUTE_TIMEOUT_MS });
+    const calendarToggle = await screen.findByRole("button", { name: /날짜 선택/ }, { timeout: LAZY_ROUTE_TIMEOUT_MS });
+    expect(calendarToggle).toHaveAttribute("aria-expanded", "false");
 
     const bottomNavigation = container.querySelector(".bottom-nav");
     expect(bottomNavigation).not.toBeNull();

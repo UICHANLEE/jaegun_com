@@ -186,7 +186,7 @@ private enum NativeKeychain {
             let value = try await api.request(path: "/auth/v1/settings", authenticated: false)
             guard let settings = value as? [String: Any],
                   let providers = settings["external"] as? [String: Any], providers["apple"] as? Bool == true,
-                  try await validatedDocuments().allSatisfy({ $0["version"] as? String == NativeConsentContract.appleVersion }) else { return false }
+                  try await validatedDocuments().allSatisfy({ ["2026-11-23", NativeConsentContract.appleVersion].contains($0["version"] as? String ?? "") }) else { return false }
             let status = try await api.request(path: "/functions/v1/capture-apple-authorization", authenticated: false)
             return (status as? [String: Any])?["ready"] as? Bool == true
         } catch { return false }
@@ -494,7 +494,7 @@ private enum NativeOAuthDiagnostics {
 }
 
 enum NativeConsentContract {
-    static let appleVersion = "2026-11-23"
+    static let appleVersion = "2026-12-05"
 
     static func confirmationMatches(documents: [[String: Any]], acceptedIDs: Set<String>, ageConfirmed: Bool) -> Bool {
         let parsed = documents.compactMap(NativeLegalDocument.init)
@@ -505,7 +505,7 @@ enum NativeConsentContract {
     static func validate(remote: [[String: Any]], bundled local: [[String: Any]], now: Date = Date()) throws -> [[String: Any]] {
         let expectedKeys: Set<String> = ["privacy_policy", "sensitive_information", "overseas_transfer", "terms_of_service", "community_guidelines"]
         guard remote.count == 5, Set(remote.compactMap { $0["document_key"] as? String }) == expectedKeys,
-              let version = remote.first?["version"] as? String, version == "2026-10-14" || version == appleVersion,
+              let version = remote.first?["version"] as? String, version == "2026-10-14" || version == "2026-11-23" || version == appleVersion,
               remote.allSatisfy({ $0["version"] as? String == version }) else {
             throw NativeAPIError.security("필수 동의 문서 구성이 변경되었습니다.")
         }

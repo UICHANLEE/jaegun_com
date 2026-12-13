@@ -11,6 +11,7 @@ import {
 } from "../data/legalConsentContract";
 import {
   CURRENT_LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_VERSION,
   LEGAL_DOCUMENT_DATABASE_TITLE_BY_KEY_VERSION,
   LEGAL_DOCUMENT_SHA256_BY_KEY_VERSION,
   findLegalDocument,
@@ -39,12 +40,21 @@ function acceptedFor(documents: readonly RequiredConsentDocument[]): AcceptedCon
 }
 
 describe("active legal-consent contract", () => {
+  it("changes the current contact without rewriting the previously accepted documents", () => {
+    for (const current of CURRENT_LEGAL_DOCUMENTS) {
+      const previous = findLegalDocument(current.key, "2026-11-23");
+      expect(previous).toBeDefined();
+      expect(JSON.stringify(current)).not.toContain("chaos990562@gmail.com");
+    }
+    expect(JSON.stringify(findLegalDocument("privacy_policy", "2026-11-23"))).toContain("chaos990562@gmail.com");
+    expect(JSON.stringify(findLegalDocument("privacy_policy", LEGAL_DOCUMENT_VERSION))).toContain("chanporation@gmail.com");
+  });
   it("accepts the exact current five-document set and validates explicit decisions", async () => {
     const rows = CURRENT_LEGAL_DOCUMENTS.map((document) => rowFor(document.key, document.version));
     const documents = await validateActiveConsentRows(rows);
     const accepted = acceptedFor(documents);
 
-    expect(documents.every((document) => document.version === "2026-11-23")).toBe(true);
+    expect(documents.every((document) => document.version === LEGAL_DOCUMENT_VERSION)).toBe(true);
     expect(classifyRequiredConsentDocuments(documents)).toBe("independent-v2");
     expect(documents.map((document) => document.key)).toEqual([
       "privacy_policy",
@@ -57,7 +67,7 @@ describe("active legal-consent contract", () => {
     expect(buildSignupConsentMetadata(documents, accepted)).toEqual({
       consent_contract: "required-consents-v2",
       accepted_required_consents: Object.fromEntries(
-        documents.map(({ key }) => [key, { accepted: true, version: "2026-11-23" }]),
+        documents.map(({ key }) => [key, { accepted: true, version: LEGAL_DOCUMENT_VERSION }]),
       ),
     });
   });
@@ -69,10 +79,10 @@ describe("active legal-consent contract", () => {
     ]);
 
     expect(classifyRequiredConsentDocuments(documents)).toBe("legacy-v1");
-    for (const version of ["2026-08-30", "2026-10-14"]) {
+    for (const version of ["2026-08-30", "2026-10-14", "2026-11-23"]) {
       const previous = CURRENT_LEGAL_DOCUMENTS.map(({ key }) => rowFor(key, version));
       expect(classifyRequiredConsentDocuments(await validateActiveConsentRows(previous))).toBe("independent-v2");
-      const mixed = previous.map((row, index) => index === 0 ? rowFor(row.document_key, "2026-11-23") : row);
+      const mixed = previous.map((row, index) => index === 0 ? rowFor(row.document_key, LEGAL_DOCUMENT_VERSION) : row);
       await expect(validateActiveConsentRows(mixed)).rejects.toThrow("구성이 안전한 출시 계약과 일치하지 않습니다");
     }
   });

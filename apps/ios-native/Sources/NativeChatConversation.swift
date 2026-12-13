@@ -260,6 +260,7 @@ private struct NativeRichConversationView: View {
     @State private var forwarding: String?
     @State private var editing: String?
     @State private var editBody = ""
+    @State private var attachmentsOpen = false
     private var identity: String { collaborationIdentity(session) == accessIdentity ? accessIdentity : "" }
     private var organization: String { organizationID ?? nativeText(session.context["membership"] as? [String:Any] ?? [:],"organization_id") }
     var body: some View {
@@ -275,7 +276,8 @@ private struct NativeRichConversationView: View {
                     ForEach(model.messages.indices, id:\.self) { index in messageRow(model.messages[index]) }
                 }
             }
-        }.safeAreaInset(edge:.bottom, spacing: 0) { composer }
+        }.background(NativeCommunityChrome.canvas)
+            .safeAreaInset(edge:.bottom, spacing: 0) { composer }
             .scrollDismissesKeyboard(.interactively)
             .toolbar(.hidden, for: .tabBar)
             .navigationTitle(rootID == nil ? title : "답글").navigationBarTitleDisplayMode(.inline)
@@ -299,37 +301,78 @@ private struct NativeRichConversationView: View {
         VStack(alignment:.leading,spacing:8) {
             if model.rootDeleted { Text("원문이 삭제되어 기존 답글만 볼 수 있습니다.").font(.caption).foregroundStyle(.secondary) }
             if !model.mentions.isEmpty { Text("멘션 \(model.mentions.count)/10명").font(.caption) }
-            HStack {
-                if channel != nil { Button("멘션") { mentionPicker = true }.disabled(model.composerFrozen) }
+            if attachmentsOpen || !model.files.isEmpty {
                 NativeMediaPicker(files:$model.files,maximum:4).disabled(model.composerFrozen)
             }
-            HStack {
-                TextField("메시지",text:$model.draft,axis:.vertical).lineLimit(1...5).textFieldStyle(.roundedBorder).disabled(model.frozen != nil || model.sending || model.rootDeleted)
-                Button(model.frozen == nil ? "전송" : "결과 확인") { Task { await model.send() } }.frame(minWidth:44,minHeight:44).disabled(model.sending || !model.active || model.archived || model.rootDeleted || model.uncertainAction || (!NativeCollaborationPolicy.textInput(model.draft) && model.files.isEmpty && model.frozen == nil))
+            HStack(alignment:.bottom,spacing:8) {
+                Button { attachmentsOpen.toggle() } label: {
+                    Image(systemName: attachmentsOpen ? "xmark" : "plus")
+                        .font(.title3.weight(.medium)).frame(width:44,height:44)
+                }
+                .accessibilityLabel(attachmentsOpen ? "첨부 선택 닫기" : "사진·영상 첨부")
+                .disabled(model.composerFrozen || model.rootDeleted)
+                TextField("메시지를 입력하세요",text:$model.draft,axis:.vertical)
+                    .lineLimit(1...5)
+                    .padding(.horizontal,14).padding(.vertical,11)
+                    .background(NativeCommunityChrome.canvas,in:RoundedRectangle(cornerRadius:20))
+                    .overlay { RoundedRectangle(cornerRadius:20).strokeBorder(NativeCommunityChrome.rule) }
+                    .disabled(model.frozen != nil || model.sending || model.rootDeleted)
+                if channel != nil {
+                    Button { mentionPicker = true } label: {
+                        Image(systemName:"at").font(.headline).frame(width:44,height:44)
+                    }.accessibilityLabel("멘션 선택").disabled(model.composerFrozen || model.rootDeleted)
+                }
+                Button { Task { await model.send() } } label: {
+                    Image(systemName: model.frozen == nil ? "paperplane.fill" : "arrow.clockwise")
+                        .font(.headline).frame(width:44,height:44)
+                        .foregroundStyle(NativePalette.token(0xffffff,0x10131a))
+                        .background(NativeCommunityChrome.accent,in:Circle())
+                }
+                .accessibilityLabel(model.frozen == nil ? "메시지 전송" : "전송 결과 확인")
+                .disabled(model.sending || !model.active || model.archived || model.rootDeleted || model.uncertainAction || (!NativeCollaborationPolicy.textInput(model.draft) && model.files.isEmpty && model.frozen == nil))
             }
-        }.padding(12).background(.bar)
+        }.padding(12).background(NativeCommunityChrome.card)
     }
     @ViewBuilder private func messageRow(_ row: [String: Any]) -> some View {
         let sender = nativeText(row, channel == nil ? "sender_id" : "senderId")
         let own = sender.lowercased() == model.actorID.lowercased()
         let deleted = row["deleted"] as? Bool == true
-        VStack(alignment:.leading,spacing:8) {
-            Text(own ? "나" : nativeText(row,"senderName",fallback:title)).font(.subheadline.bold())
-            if deleted { Text("삭제된 메시지").foregroundStyle(.secondary) }
-            else {
+        HStack(alignment:.bottom,spacing:8) {
+          if own { Spacer(minLength:44) }
+          VStack(alignment:own ? .trailing : .leading,spacing:6) {
+            if !own && channel != nil {
+                Text(nativeText(row,"senderName",fallback:"참여 회원"))
+                    .font(.subheadline.weight(.semibold))
+            }
+            VStack(alignment:.leading,spacing:8) {
+              if deleted { Text("삭제된 메시지").foregroundStyle(NativePalette.muted) }
+              else {
                 if !nativeText(row,"forwardedSenderName").isEmpty { Label("\(nativeText(row,"forwardedSenderName"))님의 메시지 전달",systemImage:"arrowshape.turn.up.right").font(.caption).foregroundStyle(.secondary) }
-                Text(nativeText(row,"body")).textSelection(.enabled)
+                if !nativeText(row,"body").isEmpty { Text(nativeText(row,"body")).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
                 if let ids = row["mentionUserIds"] as? [String], !ids.isEmpty { Text(ids.map { id in "@" + nativeText(model.members.first { nativeText($0,"userId") == id } ?? [:],"name",fallback:"참여 회원") }.joined(separator:" ")).font(.caption).foregroundStyle(.secondary) }
                 if let path = row["media_path"] as? String { NativeMediaView(path:path,kind:nativeText(row,"kind")) }
                 ForEach((row["attachments"] as? [[String:Any]] ?? []).indices,id:\.self) { index in
                     let attachment = (row["attachments"] as? [[String:Any]] ?? [])[index]
                     NativeMediaView(path:nativeText(attachment,"path"),kind:nativeText(attachment,"kind"))
                 }
-                if channel != nil {
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:48),spacing:4)],alignment:.leading,spacing:4) {
-                        ForEach(["👍","❤️","🙏","😂","😮","😢"],id:\.self) { emoji in
-                            let reaction = (row["reactions"] as? [[String:Any]] ?? []).first { nativeText($0,"emoji") == emoji } ?? [:]
-                            Button { Task { await model.command("react",payload:["messageId":nativeText(row,"id"),"emoji":emoji,"active":reaction["reacted"] as? Bool != true]) } } label: { Text("\(emoji) \((reaction["count"] as? NSNumber)?.intValue ?? 0)").font(.caption).frame(minWidth:44,minHeight:44) }.disabled(model.sending || model.uncertainAction)
+              }
+            }
+            .padding(12)
+            .foregroundStyle(own && !deleted ? NativePalette.token(0xffffff,0x10131a) : NativePalette.ink)
+            .background(own && !deleted ? NativeCommunityChrome.accent : NativeCommunityChrome.card,in:RoundedRectangle(cornerRadius:16))
+            .overlay { RoundedRectangle(cornerRadius:16).strokeBorder(NativeCommunityChrome.rule.opacity(0.7)) }
+            if channel != nil && !deleted {
+                let reactions = (row["reactions"] as? [[String:Any]] ?? []).filter { (($0["count"] as? NSNumber)?.intValue ?? 0) > 0 }
+                if !reactions.isEmpty {
+                    LazyVGrid(columns:[GridItem(.adaptive(minimum:56),spacing:4)],alignment:own ? .trailing : .leading,spacing:4) {
+                        ForEach(reactions.indices,id:\.self) { index in
+                            let reaction = reactions[index]
+                            let emoji = nativeText(reaction,"emoji")
+                            Button { Task { await model.command("react",payload:["messageId":nativeText(row,"id"),"emoji":emoji,"active":reaction["reacted"] as? Bool != true]) } } label: {
+                                Text("\(emoji) \((reaction["count"] as? NSNumber)?.intValue ?? 0)")
+                                    .font(.caption).frame(minWidth:48,minHeight:44)
+                                    .background(NativeCommunityChrome.card,in:Capsule())
+                            }.disabled(model.sending || model.uncertainAction)
                         }
                     }
                 }
@@ -339,9 +382,14 @@ private struct NativeRichConversationView: View {
             }
             HStack {
                 Text(nativeText(row,channel == nil ? "created_at" : "createdAt")).font(.caption2).foregroundStyle(.secondary)
-                Spacer()
                 if !deleted { Menu("더 보기") {
                     if channel != nil {
+                        Menu("이모지 반응") {
+                            ForEach(["👍","❤️","🙏","😂","😮","😢"],id:\.self) { emoji in
+                                let reaction = (row["reactions"] as? [[String:Any]] ?? []).first { nativeText($0,"emoji") == emoji } ?? [:]
+                                Button(emoji) { Task { await model.command("react",payload:["messageId":nativeText(row,"id"),"emoji":emoji,"active":reaction["reacted"] as? Bool != true]) } }
+                            }
+                        }
                         if !nativeText(row,"body").isEmpty { Button("텍스트만 전달") { forwarding = nativeText(row,"id") } }
                         if own {
                             if nativeText(row,"forwardedFromId").isEmpty { Button("수정") { editBody=nativeText(row,"body"); editing=nativeText(row,"id") } }
@@ -350,8 +398,10 @@ private struct NativeRichConversationView: View {
                     }
                     if !own { NavigationLink("신고·차단") { NativeChatSafetyLink(targetType:channel == nil ? "message" : "channel_message",targetID:nativeText(row,"id"),userID:sender,onBlocked:{ model.suspend(); Task { await model.refresh() } }) } }
                 }.disabled(model.sending || model.uncertainAction) }
-            }
-        }.padding(.vertical,6)
+            }.font(.caption)
+          }.frame(maxWidth:480,alignment:own ? .trailing : .leading)
+          if !own { Spacer(minLength:44) }
+        }.padding(.vertical,6).listRowSeparator(.hidden).listRowBackground(Color.clear)
     }
     private var mentionList: some View {
         let members=model.members.filter { nativeText($0,"status") == "active" }

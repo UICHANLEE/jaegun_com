@@ -112,11 +112,11 @@ private struct NativeMembershipStatusView: View {
 }
 
 private enum AuthBulletin {
-    static let paper = NativePalette.token(0xf7f6f2, 0x171c21)
+    static let paper = NativeCommunityChrome.canvas
     static let ink = NativePalette.token(0x292a2e, 0xf1f4f6)
-    static let rule = NativePalette.token(0xb8bec3, 0x667681)
+    static let rule = NativeCommunityChrome.rule
     static let muted = NativePalette.token(0x505258, 0xc1cbd2)
-    static let link = NativePalette.token(0x245f80, 0xa5d4ed)
+    static let link = NativeCommunityChrome.accent
 }
 
 private struct AuthBulletinHeader: View {
@@ -138,13 +138,9 @@ private struct AuthBulletinLead: View {
     let description: String
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(.largeTitle, design: .serif).weight(.bold))
+            Text(title).font(.system(.largeTitle, design: .default).weight(.bold))
                 .foregroundStyle(AuthBulletin.ink)
             Text(description).font(.body).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
-            VStack(spacing: 3) {
-                Rectangle().frame(height: 2)
-                Rectangle().frame(height: 1)
-            }.foregroundStyle(AuthBulletin.ink).padding(.top, 8).accessibilityHidden(true)
         }
     }
 }
@@ -155,8 +151,8 @@ private struct AuthBulletinPrimaryButtonStyle: ButtonStyle {
         configuration.label.font(.headline).multilineTextAlignment(.center)
             .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(enabled ? Color.white : AuthBulletin.muted)
-            .background(enabled ? Color(red: 36 / 255, green: 95 / 255, blue: 128 / 255).opacity(configuration.isPressed ? 0.78 : 1) : AuthBulletin.rule.opacity(0.25))
+            .foregroundStyle(enabled ? NativePalette.token(0xffffff, 0x171307) : AuthBulletin.muted)
+            .background(enabled ? AuthBulletin.link.opacity(configuration.isPressed ? 0.78 : 1) : AuthBulletin.rule.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -167,8 +163,8 @@ private struct AuthBulletinGoogleButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center).padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(enabled ? AuthBulletin.ink : AuthBulletin.muted)
-            .background(AuthBulletin.ink.opacity(configuration.isPressed && enabled ? 0.1 : 0))
-            .overlay { Rectangle().strokeBorder(enabled ? AuthBulletin.ink : AuthBulletin.rule, lineWidth: enabled ? 1.5 : 1) }
+            .background(NativeCommunityChrome.card.opacity(configuration.isPressed && enabled ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(AuthBulletin.rule) }
     }
 }
 
@@ -177,8 +173,8 @@ private struct AuthBulletinFieldStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.textFieldStyle(.plain).padding(14).frame(minHeight: 52)
             .foregroundStyle(AuthBulletin.ink)
-            .background(AuthBulletin.ink.opacity(focused ? 0.04 : 0))
-            .overlay { Rectangle().strokeBorder(focused ? AuthBulletin.ink : AuthBulletin.rule, lineWidth: focused ? 2 : 1) }
+            .background(AuthBulletin.paper, in: RoundedRectangle(cornerRadius: 9))
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? AuthBulletin.link : AuthBulletin.rule, lineWidth: focused ? 2 : 1) }
     }
 }
 
@@ -198,29 +194,14 @@ struct NativeLoginView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    AuthBulletinHeader()
-                    AuthBulletinLead(title: "로그인", description: "가입한 계정으로 공동체 소식을 확인하세요.")
-                    VStack(alignment: .leading, spacing: 10) {
-                        Button { run { await session.googleSignIn() } } label: {
-                            Label("Google로 계속하기", systemImage: "person.crop.circle")
-                        }.buttonStyle(AuthBulletinGoogleButtonStyle()).disabled(submitting || session.loading)
-                        if session.appleLoginAvailable {
-                            NativeAppleSignInButton().disabled(submitting)
-                        }
-                        Text(session.appleLoginAvailable
-                             ? "처음 이용하는 계정은 인증 후 회원가입 동의 화면으로 이어집니다."
-                             : "처음 이용하는 Google 계정은 인증 후 회원가입 동의 화면으로 이어집니다.")
-                            .font(.footnote).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
-                        if session.appleLoginAvailable {
-                            Text("기존 계정은 가입할 때 사용한 방법으로 로그인해 주세요. Apple 로그인은 기존 Google·이메일 계정과 연결되지 않습니다.")
-                                .font(.footnote).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
-                        }
-                    }
-                    HStack(spacing: 12) {
-                        Rectangle().frame(height: 1).foregroundStyle(AuthBulletin.rule)
-                        Text("또는 이메일로 로그인").font(.footnote).foregroundStyle(AuthBulletin.muted).multilineTextAlignment(.center)
-                        Rectangle().frame(height: 1).foregroundStyle(AuthBulletin.rule)
-                    }
+                    HStack { Spacer(); NativeAppearancePicker(compact: true) }
+                    VStack(spacing: 12) {
+                        Image("JaegunBrandMark").renderingMode(.original).resizable().scaledToFit()
+                            .frame(width: 54, height: 68).accessibilityHidden(true)
+                        Text("재건 공동체").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                        Text("가입한 계정으로 공동체 소식을 확인하세요.")
+                            .font(.subheadline).foregroundStyle(AuthBulletin.muted).multilineTextAlignment(.center)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 12)
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("이메일").font(.subheadline.weight(.semibold)).foregroundStyle(AuthBulletin.ink)
@@ -240,20 +221,40 @@ struct NativeLoginView: View {
                             run { await session.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password) }
                         }.buttonStyle(AuthBulletinPrimaryButtonStyle())
                             .disabled(submitting || email.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
-                    }.disabled(session.loading)
-                    VStack(alignment: .leading, spacing: 0) {
-                        NavigationLink("비밀번호를 잊으셨나요?") { NativeEmailRecoveryView() }
-                            .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(submitting)
-                        NavigationLink("성경 본문 · 오프라인 읽기") { NativeBibleReaderView() }
-                            .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(submitting)
-                    }.foregroundStyle(AuthBulletin.link)
-                    NavigationLink { NativeSignupEntryView() } label: {
-                        (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))) {
-                            Text("아직 계정이 없으신가요?").foregroundStyle(AuthBulletin.muted)
-                            Text("회원가입").fontWeight(.semibold).foregroundStyle(AuthBulletin.link)
-                        }.font(.subheadline).multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }.disabled(submitting)
+                        HStack(spacing: 12) {
+                            Rectangle().frame(height: 1).foregroundStyle(AuthBulletin.rule)
+                            Text("또는").font(.footnote).foregroundStyle(AuthBulletin.muted)
+                            Rectangle().frame(height: 1).foregroundStyle(AuthBulletin.rule)
+                        }.padding(.vertical, 4)
+                        Button { run { await session.googleSignIn() } } label: {
+                            Label("Google로 계속하기", systemImage: "person.crop.circle")
+                        }.buttonStyle(AuthBulletinGoogleButtonStyle()).disabled(submitting || session.loading)
+                        if session.appleLoginAvailable {
+                            NativeAppleSignInButton().disabled(submitting)
+                        }
+                    }
+                    .padding(18)
+                    .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AuthBulletin.rule) }
+                    .disabled(session.loading)
+                    (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 16))) {
+                        NavigationLink("비밀번호 찾기") { NativeEmailRecoveryView() }
+                            .foregroundStyle(AuthBulletin.muted)
+                            .frame(minHeight: 44)
+                        NavigationLink("회원가입") { NativeSignupEntryView() }
+                            .fontWeight(.semibold).foregroundStyle(AuthBulletin.link)
+                            .frame(minHeight: 44)
+                    }
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity)
+                    .disabled(submitting)
+                    Text(session.appleLoginAvailable
+                         ? "처음 이용하는 계정은 인증 후 회원가입 동의 화면으로 이어집니다. 기존 계정은 가입할 때 사용한 방법으로 로그인해 주세요. Apple 로그인은 기존 Google·이메일 계정과 연결되지 않습니다."
+                         : "처음 이용하는 Google 계정은 인증 후 회원가입 동의 화면으로 이어집니다.")
+                        .font(.footnote).foregroundStyle(AuthBulletin.muted).lineSpacing(3)
+                    NavigationLink("성경 본문 · 오프라인 읽기") { NativeBibleReaderView() }
+                        .font(.subheadline).foregroundStyle(AuthBulletin.link)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(submitting)
                     if submitting { ProgressView("로그인 중") }
                     if let error = session.error, !error.isEmpty {
                         Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
@@ -354,19 +355,24 @@ private struct NativeConsentView: View {
         NavigationStack {
             Form {
                 Section {
-                    NativeBrandHeader().padding(.vertical, 8)
-                    Text("가입·이용을 위한 필수 동의").font(.title2.bold())
+                    Text("필수 약관 및 만 14세 확인").font(.title2.bold())
                     Text("새로 이용하는 계정은 가입 동의가 필요합니다. 기존 회원은 필수 문서가 갱신된 경우에만 다시 확인합니다. 동의 전에는 공동체 정보에 접근하지 않습니다.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(documents) { document in
-                    Section(document.title) {
-                        Text("문서 버전: \(document.version)").font(.footnote).foregroundStyle(.secondary)
-                        Button("전문 읽기") { selected = document }.frame(minHeight: 44)
-                        Toggle("[필수] 동의합니다", isOn: Binding(
-                            get: { accepted.contains(document.id) },
-                            set: { value in if value { accepted.insert(document.id) } else { accepted.remove(document.id) } }
-                        )).disabled(!read.contains(document.id) || submitting)
+                Section("필수 동의 항목") {
+                    ForEach(documents) { document in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .center, spacing: 8) {
+                                Toggle(document.consentLabel, isOn: Binding(
+                                    get: { accepted.contains(document.id) },
+                                    set: { value in if value { accepted.insert(document.id) } else { accepted.remove(document.id) } }
+                                )).disabled(!read.contains(document.id) || submitting)
+                                Button("전문 보기") { selected = document }.frame(minHeight: 44)
+                                    .disabled(submitting)
+                            }
+                            Text("문서 버전: \(document.version)" + (read.contains(document.id) ? "" : " · 전문 확인 후 동의 가능"))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }.padding(.vertical, 4)
                     }
                 }
                 Section {
@@ -386,7 +392,7 @@ private struct NativeConsentView: View {
                     NavigationLink("내 신고·조치·이의신청") { NativeMyReportsView() }
                     NavigationLink("성경 본문 읽기") { NativeBibleReaderView() }
                 }
-            }.navigationTitle("필수 동의").nativePageStyle()
+            }.navigationTitle("필수 동의").nativePageStyle().tint(NativeCommunityChrome.accent)
                 .onChange(of: documents.map(\.id).sorted()) { _, _ in
                     accepted = []; read = []; ageConfirmed = false; selected = nil
                 }

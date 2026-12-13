@@ -7,6 +7,7 @@ struct NativeEventOperationsView: View {
     @State private var snapshot: NativeCalendarSnapshot?
     @State private var displayedMonth: Date?
     @State private var selectedDay: Date?
+    @State private var calendarExpanded = false
     @State private var serverClock: NativeCalendarServerClock?
     @State private var loadedIdentity: NativeCalendarIdentity?
     @State private var loadGeneration = UUID()
@@ -42,10 +43,16 @@ struct NativeEventOperationsView: View {
         List {
             if let displayedMonth, let selectedDay, let serverClock {
                 Section {
-                    NativeCalendarMonthView(month: NativeCalendarMonth(containing: displayedMonth), selectedDay: selectedDay,
-                                            today: serverClock.now, counts: visibleSnapshot?.counts ?? [:],
-                                            select: select, move: moveMonth, showToday: showToday)
-                }.listRowBackground(NativePalette.surface)
+                    DisclosureGroup(isExpanded: $calendarExpanded) {
+                        NativeCalendarMonthView(month: NativeCalendarMonth(containing: displayedMonth), selectedDay: selectedDay,
+                                                today: serverClock.now, counts: visibleSnapshot?.counts ?? [:],
+                                                select: { day in select(day); calendarExpanded = false },
+                                                move: moveMonth, showToday: showToday)
+                    } label: {
+                        Label(NativeCalendarDates.label(selectedDay, format: "M월 d일 (E)") + " · 날짜 선택", systemImage: "calendar")
+                            .frame(minHeight: 44, alignment: .leading)
+                    }
+                }.listRowBackground(NativeCommunityChrome.card)
             }
             Section {
                 Button {
@@ -85,20 +92,42 @@ struct NativeEventOperationsView: View {
                 }
                 ForEach(dayEvents) { occurrence in
                     let row = occurrence.row
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(nativeText(row, "scope_name")).font(.caption).foregroundStyle(NativePalette.forest)
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 8) {
+                            Text(NativeCalendarDates.label(occurrence.startsAt, format: "HH:mm"))
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(NativeCommunityChrome.accent)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(NativeCommunityChrome.accent.opacity(0.12), in: Capsule())
+                            Text(nativeText(row, "scope_name"))
+                                .font(.caption.weight(.medium)).foregroundStyle(NativePalette.muted)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(NativeCommunityChrome.rule.opacity(0.16), in: Capsule())
                             Spacer()
                             if nativeText(row, "event_status") == "cancelled" || nativeText(row, "occurrence_status") == "cancelled" {
                                 Text("취소됨").font(.caption).foregroundStyle(.red)
                             }
                         }
-                        Text(nativeText(row, "title")).font(.headline).foregroundStyle(NativePalette.ink)
+                        Text(nativeText(row, "title")).font(.title3.weight(.bold)).foregroundStyle(NativePalette.ink)
                         Text(NativeEventDraft.dateLabel(occurrence.startsAt) + " ~ " + NativeEventDraft.dateLabel(occurrence.endsAt))
                             .font(.subheadline).foregroundStyle(NativePalette.muted)
+                        if !nativeText(row, "description").isEmpty {
+                            Text(nativeText(row, "description")).font(.subheadline).foregroundStyle(NativePalette.muted)
+                                .lineLimit(3)
+                        }
                         if !nativeText(row, "host_name").isEmpty { Text("주최자 · " + nativeText(row, "host_name")).font(.subheadline) }
-                        if !nativeText(row, "location_text").isEmpty { Label(nativeText(row, "location_text"), systemImage: "mappin.and.ellipse").font(.subheadline) }
-                        NavigationLink("참석·미정·불참 응답") { NativeGatheringRSVPView(occurrence: row) }.frame(minHeight: 44)
+                        Divider().overlay(NativeCommunityChrome.rule)
+                        if !nativeText(row, "location_text").isEmpty {
+                            Label(nativeText(row, "location_text"), systemImage: "mappin.and.ellipse")
+                                .font(.subheadline).foregroundStyle(NativePalette.muted)
+                        }
+                        NavigationLink { NativeGatheringRSVPView(occurrence: row) } label: {
+                            HStack {
+                                Text("참석 응답 및 상세 보기").fontWeight(.semibold)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }.foregroundStyle(NativeCommunityChrome.accent)
                         if !NativeReleaseScope.coreV1 { NavigationLink("설문·배정·QR·현장 운영") { NativeEventFieldView(occurrenceID: occurrence.id) }.frame(minHeight: 44) }
                         if row["can_manage"] as? Bool == true && writableScopes.contains(where: { $0.id == occurrence.scopeID }) && nativeText(row, "event_status") == "scheduled" {
                             HStack {
@@ -111,7 +140,14 @@ struct NativeEventOperationsView: View {
                                 }.frame(minHeight: 44)
                             }.font(.subheadline.weight(.semibold)).disabled(busy || session.loading)
                         }
-                    }.padding(.vertical, 10).listRowBackground(NativePalette.surface)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(NativeCommunityChrome.rule.opacity(0.8)) }
+                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 }
             }
             if !loading && writableScopes.isEmpty && error == nil {
@@ -121,7 +157,8 @@ struct NativeEventOperationsView: View {
                 }
             }
         }
-        .navigationTitle("일정·모임").nativePageStyle().tint(NativePalette.forest)
+        .listStyle(.plain)
+        .navigationTitle("일정·모임").nativePageStyle().tint(NativeCommunityChrome.accent)
         .refreshable { await load() }
         .task(id: NativeCalendarLoadKey(identity: identity, month: displayedMonth)) {
             if loadedIdentity != identity { clearPrivateState() }
@@ -455,8 +492,10 @@ private struct NativeEventEditorView: View {
                 if draft.frequency != "none" {
                     Stepper("\(draft.interval)\(draft.frequency == "daily" ? "일" : draft.frequency == "weekly" ? "주" : "개월")마다", value: $draft.interval, in: 1...(draft.frequency == "weekly" ? 4 : draft.frequency == "daily" ? 30 : 12))
                     if draft.frequency == "weekly" {
-                        ForEach(1...7, id: \.self) { weekday in
-                            Toggle(["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"][weekday - 1], isOn: Binding(get: { draft.weekdays.contains(weekday) }, set: { enabled in draft.weekdays.removeAll { $0 == weekday }; if enabled { draft.weekdays.append(weekday) }; draft.alignWeeklyStart() }))
+                        Text("반복 요일 선택 · 여러 요일 가능").font(.subheadline.weight(.semibold))
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 4) { weekdayButtons }
+                            VStack(alignment: .leading, spacing: 4) { weekdayButtons }
                         }
                         Text("여러 요일을 선택할 수 있습니다. 첫 시작일도 선택한 요일에 맞춰 변경되므로 위의 일시를 확인해 주세요.").font(.caption).foregroundStyle(NativePalette.muted)
                     }
@@ -500,10 +539,38 @@ private struct NativeEventEditorView: View {
             }
         }
         .environment(\.timeZone, TimeZone(identifier: "Asia/Seoul")!)
-        .navigationTitle(draft.create ? "일정 추가" : "일정 수정").nativePageStyle().tint(NativePalette.forest)
+        .navigationTitle(draft.create ? "모임 등록" : "모임 수정").navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
+        .nativePageStyle().tint(NativeCommunityChrome.accent)
         .disabled(busy || session.loading).interactiveDismissDisabled(busy)
         .onChange(of: identity) { _, _ in retryPayload = nil; dismiss() }
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() }.disabled(busy) } }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() }.disabled(busy) }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(retryPayload != nil ? "확인" : "저장") { Task { await save() } }
+                    .fontWeight(.semibold).disabled(draft.validation != nil || busy || session.loading)
+            }
+        }
+    }
+    @ViewBuilder private var weekdayButtons: some View {
+        ForEach(1...7, id: \.self) { weekday in
+            let selected = draft.weekdays.contains(weekday)
+            Button {
+                draft.weekdays.removeAll { $0 == weekday }
+                if !selected { draft.weekdays.append(weekday) }
+                draft.alignWeeklyStart()
+            } label: {
+                Text(["월", "화", "수", "목", "금", "토", "일"][weekday - 1])
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .foregroundStyle(selected ? NativeCommunityChrome.canvas : NativePalette.ink)
+                    .background(selected ? NativeCommunityChrome.accent : NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(NativeCommunityChrome.rule) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"][weekday - 1])
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
     }
     @MainActor private func reauthenticate() async {
         guard !busy, let actor = identity else { return }

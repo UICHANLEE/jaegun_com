@@ -26,27 +26,34 @@ struct NativeBoardFeedView: View {
         let visiblePosts = displayedPosts
         let boardNames = Dictionary(boards.map { (nativeText($0, "id"), nativeText($0, "name")) }, uniquingKeysWith: { first, _ in first })
         return List {
-            VStack(alignment: .leading, spacing: 18) {
-                NativeBrandHeader()
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("공동체 소식").font(.title2.bold())
+                    Text("공동체 소식").font(.headline.weight(.bold))
                     Spacer()
                     Button { composing = true } label: { Label("글쓰기", systemImage: "square.and.pencil") }
-                        .buttonStyle(.borderedProminent).frame(minHeight: 44).disabled(identity == nil)
+                        .frame(minHeight: 44).disabled(identity == nil)
                 }
-                Text("소속 교회의 게시글과 공동체 공지를 확인합니다.").font(.subheadline).foregroundStyle(.secondary)
-                Picker("게시판 필터", selection: $selectedBoard) {
-                    Text("전체 게시판").tag("")
-                    ForEach((loadedIdentity == identity ? boards : []).indices, id: \.self) { index in
-                        Text(nativeText(boards[index], "name")).tag(nativeText(boards[index], "id"))
-                    }
-                }.pickerStyle(.menu)
-                TextField("불러온 글의 제목·내용·작성자 검색", text: $search)
-                    .textFieldStyle(.roundedBorder).accessibilityLabel("불러온 게시글 검색")
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(NativePalette.muted)
+                    TextField("불러온 글 검색", text: $search)
+                        .accessibilityLabel("불러온 게시글 검색")
+                }
+                .padding(12)
+                .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(NativeCommunityChrome.rule) }
+                HStack {
+                    Picker("게시판 필터", selection: $selectedBoard) {
+                        Text("전체 게시판").tag("")
+                        ForEach((loadedIdentity == identity ? boards : []).indices, id: \.self) { index in
+                            Text(nativeText(boards[index], "name")).tag(nativeText(boards[index], "id"))
+                        }
+                    }.pickerStyle(.menu)
+                    Spacer()
+                    NavigationLink("차단 관리") { NativeAnonymousBlocksView() }
+                }.frame(minHeight: 44)
                 Text("불러온 \(loadedIdentity == identity ? posts.count : 0)개 중 \(visiblePosts.count)개 · 고정글 우선, 최신순")
                     .font(.caption).foregroundStyle(.secondary)
-                NavigationLink("익명 작성자 차단 관리") { NativeAnonymousBlocksView() }
-            }.padding(.vertical, 12).listRowSeparator(.hidden)
+            }.padding(.vertical, 8).listRowSeparator(.hidden).listRowBackground(Color.clear)
             if identity == nil {
                 Text("현재 동의와 교회 가입 승인을 확인해 주세요.").foregroundStyle(.secondary)
             }
@@ -64,18 +71,33 @@ struct NativeBoardFeedView: View {
             ForEach(visiblePosts.indices, id: \.self) { index in
                 let post = visiblePosts[index]
                 NavigationLink { NativeBoardPostDetailView(postID: nativeText(post, "id")) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let name = boardNames[nativeText(post, "board_id")] {
-                            Text(name).font(.caption.weight(.semibold)).foregroundStyle(NativePalette.blue)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            if let name = boardNames[nativeText(post, "board_id")] {
+                                Text(name).font(.caption.weight(.semibold))
+                                    .foregroundStyle(NativeCommunityChrome.accent)
+                                    .padding(.horizontal, 10).padding(.vertical, 5)
+                                    .background(NativeCommunityChrome.canvas, in: Capsule())
+                            }
+                            Spacer()
+                            if post["is_pinned"] as? Bool == true {
+                                Label("공지", systemImage: "pin.fill").font(.caption).foregroundStyle(NativeCommunityChrome.accent)
+                            }
                         }
                         NativePostSummary(post: post)
                     }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(NativeCommunityChrome.rule) }
                 }
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
             if hasMore {
                 Button("이전 게시글 더 보기") { Task { await load(append: true) } }.frame(minHeight: 44).disabled(loading)
             }
-        }.listStyle(.plain).navigationTitle("게시판").nativePageStyle().tint(NativePalette.blue)
+        }.listStyle(.plain).navigationTitle("게시판").nativePageStyle().tint(NativeCommunityChrome.accent)
             .refreshable { await load() }
             .task(id: identity?.key) {
                 if loadedIdentity != identity { clear() }

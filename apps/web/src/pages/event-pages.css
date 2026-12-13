@@ -25,6 +25,12 @@
 @keyframes event-spin { to { transform: rotate(360deg); } }
 
 .event-calendar { margin-bottom: 20px; border-block: 1px solid var(--line); padding: 12px 0; }
+.event-calendar__toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; }
+.event-calendar__toggle > svg { width: 20px; height: 20px; flex: none; }
+.event-calendar__toggle > span:first-of-type { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.event-calendar__toggle > span:last-child { color: var(--community-green-ink); font-weight: 700; }
+.event-calendar__toggle:focus-visible { outline: 3px solid var(--community-focus); outline-offset: 3px; }
+.event-calendar__toggle[aria-expanded="true"] { margin-bottom: 12px; }
 .event-calendar__toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .event-calendar__toolbar h2 { flex: 1; text-align: center; font-size: 1rem; }
 .event-calendar__toolbar button { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }

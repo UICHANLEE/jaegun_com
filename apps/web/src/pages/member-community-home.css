@@ -1,3 +1,7 @@
+/* Hallmark · shape: app screen · genre: playful · theme: brand · redesign: full
+ * palette: existing semantic tokens · display: existing · body: existing · nav: kept
+ * signature: church notices and recent community updates · states: existing · v2.0.0 */
+/* Hallmark · critique: preserve real community data and avoid decorative filler. */
 .member-home-page {
   width: min(100%, 820px);
   min-width: 0;
@@ -136,6 +140,27 @@
   .home-widget-option__controls { flex-basis: 100%; justify-content: flex-end; }
 }
 
+/* Home hierarchy: a readable community digest with consistent interaction states. */
+.member-home-page { padding-inline: clamp(16px, 3vw, 40px); }
+.member-home-masthead { gap: 16px; padding: 8px 0 16px; }
+.member-home-masthead h1 { overflow-wrap: break-word; text-wrap: balance; }
+.member-home-issue { padding-inline: 0; }
+.member-home-widgets { gap: 0; }
+.home-widget { padding: 24px 0; }
+.home-widget__heading { gap: 8px 16px; }
+.home-widget__heading h2, .home-notice__title, .home-feed__title { min-width: 0; overflow-wrap: break-word; text-wrap: balance; }
+.home-notice__card { padding-top: 12px; }
+.home-notice__title { margin-bottom: 8px; }
+.home-feed__post-link { padding-block: 16px; }
+.home-groups__link { padding-block: 8px; }
+.member-home-page :is(button, a, summary):active { opacity: .8; }
+.member-home-page :is(button, a, summary):focus-visible { outline: 3px solid var(--community-focus); outline-offset: 3px; }
+.member-home-status, .home-feed__meta { font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .member-home-masthead { gap: 8px; }
+  .home-widget { padding-block: 20px; }
+}
+
 /* Shared feed polish for both compact and wide community layouts. */
 .member-home-page {
   background: var(--community-surface);
@@ -183,4 +208,67 @@
 }
 .member-home-page .home-schedule__item svg {
   color: var(--community-blue-ink);
+}
+
+/* A compact bulletin, designed around real content and the member's chosen order. */
+.member-home-page {
+  width: min(100%, 900px);
+  padding: clamp(18px, 3vw, 36px) clamp(18px, 4vw, 48px) 36px;
+  background: var(--bulletin-paper);
+}
+.member-home-masthead {
+  align-items: center;
+  gap: 14px;
+  padding: 0 0 18px;
+  border-bottom: 3px double var(--bulletin-ink);
+}
+.member-home-masthead img { width: 40px; }
+.member-home-masthead h1 {
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  letter-spacing: -.04em;
+}
+.member-home-edition {
+  color: var(--community-muted);
+  font-family: inherit;
+  font-size: .8rem;
+}
+.member-home-issue { min-height: 52px; }
+.member-home-edit-button {
+  padding-inline: 10px;
+  border: 1px solid var(--community-line);
+  border-radius: 6px;
+  font-size: .8rem;
+}
+.home-widget { padding-block: 28px; }
+.home-widget__heading h2 { letter-spacing: -.035em; }
+.member-home-page .home-widget--notice .home-widget__heading h2 {
+  color: var(--community-orange-ink);
+}
+.member-home-page .home-notice__card {
+  margin-top: 14px;
+  padding: 20px 20px 12px;
+  background: var(--community-bg);
+  border-inline-start-width: 4px;
+  border-radius: 0 8px 8px 0;
+}
+.member-home-page .home-notice__title {
+  font-size: clamp(1.15rem, 2.4vw, 1.45rem);
+  letter-spacing: -.035em;
+}
+.home-feed__post-link { padding-block: 18px; }
+.home-feed__meta { margin-bottom: 5px; }
+.home-groups__link { gap: 12px; }
+.home-schedule__item { padding-block: 10px; }
+@media (hover: hover) {
+  .home-feed__post-link:hover, .home-groups__link:hover {
+    background: var(--community-bg);
+  }
+}
+@media (max-width: 480px) {
+  .member-home-page { padding-inline: 18px; }
+  .member-home-masthead { gap: 10px; }
+  .member-home-masthead img { width: 34px; }
+  .member-home-edition { padding-inline-start: 10px; }
+  .home-widget { padding-block: 22px; }
+  .member-home-page .home-notice__card { padding: 16px 16px 10px; }
 }

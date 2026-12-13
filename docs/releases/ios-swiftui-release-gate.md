@@ -63,6 +63,10 @@ npm run test:release-rpcs
 
 2026-11-23: 서명된 `1.0(10)`의 Apple 로그인 권한을 확인하고 App Store Connect에 업로드했다. Apple은 패키지 처리 중으로 응답했다. 운영 Auth의 Apple 제공자는 비활성이었고 토큰 보관 Edge Function이 배포되지 않아, Apple 실기기 인증·삭제와 App Review 제출은 진행하지 않았다.
 
+2026-12-01: `1.0(11)`을 기존 내부 TestFlight 그룹에 배정했다. 동의 호환 웹 `dpl_BEoQNjeHteATmVBtrbdPCntekAdy`를 운영 도메인에 반영하고 아래 세 SQL과 Apple 관련 Edge Function 세 개를 배포했다. 운영 웹의 재동의 화면에서 새 문서 5건과 14세 확인을 확인했다. 운영 Auth는 Apple·Google 모두 활성이고 Apple 허용 대상은 `com.uichanlee.jaegun`만 등록했다. 운영 토큰 보관 readiness 및 리터럴 RPC 90개 존재를 확인했다. Apple 토큰 교환용 client secret은 2027-03-30 이전에 갱신한다.
+
+연결된 iPhone이 잠겨 설치된 빌드와 실제 Apple 로그인·삭제 경로를 검증하지 못했다. App Store Connect의 `1.0`은 제출 준비 중이며 App Review에 보내지 않았다. 합성 심사 계정, 실제 앱 스크린샷과 App Privacy 검증은 별도다.
+
 - Apple Developer App ID `com.uichanlee.jaegun`에 Sign in with Apple을 켜고 서명된 앱의 `com.apple.developer.applesignin` 권한을 확인한다. 네이티브 전용이므로 Apple 웹 Services ID나 Google 콜백 경로는 변경하지 않는다.
 - Supabase Edge 비밀에 이 App ID용 ES256 `APPLE_NATIVE_CLIENT_SECRET`와 32바이트 base64url `APPLE_REFRESH_TOKEN_ENCRYPTION_KEY`를 설정한다. Apple client secret은 만료 전에 갱신한다. 저장된 토큰을 먼저 재암호화하지 않고 암호화 키를 교체하지 않는다. 비밀값은 앱, 저장소, CLI 인자, 로그에 넣지 않는다.
 - 기존·새 필수 문서를 모두 읽는 웹과 iOS 빌드를 먼저 준비한다. 대상 SQL은 `20261123000300`(토큰 보관), `20261123000400`(계정 분리), `20261123000500`(필수 동의 개정)이다. 보관·분리 적용 후 `capture-apple-authorization`, `request-account-deletion`, `process-account-deletions`를 배포한다. 호환 클라이언트 배포를 확인하고 동의를 전환한 뒤 Apple 제공자의 허용 대상에 App ID를 추가하고 nonce 검증을 유지한다. 동의 전환 시 기존 이용자도 새 문서를 직접 확인해야 한다.

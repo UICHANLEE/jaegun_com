@@ -26,7 +26,8 @@ enum NativeCollaborationPolicy {
 }
 
 private enum NativeChatSection: String, CaseIterable {
-    case channels = "채널·소모임"
+    case all = "전체"
+    case channels = "참여 채널"
     case direct = "1:1 대화"
 }
 
@@ -41,7 +42,8 @@ struct NativeCommunityChatHubView: View {
     @Environment(\.nativeTabActive) private var tabActive
     @State private var channels: [[String: Any]] = []
     @State private var conversations: [[String: Any]] = []
-    @State private var section = NativeChatSection.channels
+    @State private var section = NativeChatSection.all
+    @State private var search = ""
     @State private var loading = false
     @State private var error: String?
     @State private var creating = false
@@ -58,24 +60,49 @@ struct NativeCommunityChatHubView: View {
     private var identity: String { collaborationIdentity(session) }
     private var organizationID: String { nativeText(session.context["membership"] as? [String: Any] ?? [:], "organization_id") }
     private var actorID: String { nativeText(session.context["profile"] as? [String: Any] ?? [:], "id") }
+    private var visibleChannels: [[String: Any]] {
+        guard loadedIdentity == identity, !identity.isEmpty else { return [] }
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return channels.filter { query.isEmpty || "\(nativeText($0, "name")) \(nativeText($0, "description"))".localizedCaseInsensitiveContains(query) }
+    }
+    private var visibleConversations: [[String: Any]] {
+        guard loadedIdentity == identity, !identity.isEmpty else { return [] }
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return conversations.filter { row in
+            let participants = row["participants"] as? [[String: Any]] ?? []
+            let other = participants.first { nativeText($0, "id").lowercased() != actorID.lowercased() } ?? [:]
+            return query.isEmpty || nativeText(other, "display_name").localizedCaseInsensitiveContains(query)
+        }
+    }
     var body: some View {
         List {
             Section {
-                Picker("대화 종류", selection: $section) {
-                    ForEach(NativeChatSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented)
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(NativePalette.muted)
+                    TextField("채널 또는 대화 상대 검색", text: $search)
+                        .accessibilityLabel("불러온 채널과 대화 상대 검색")
+                }
+                .padding(12)
+                .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(NativeCommunityChrome.rule) }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { chatFilters }
+                    VStack(alignment: .leading, spacing: 8) { chatFilters }
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
                 if !NativeReleaseScope.coreV1 && section == .direct { NavigationLink("채팅 참여") { NativeWhisperLobbyView() } }
-                Button { if section == .channels { creating = true } else { starting = true } } label: {
-                    Label(section == .channels ? (channelDraft.frozenPayload == nil ? "채널·소모임 만들기" : "채널 생성 결과 확인") : "1:1 대화 시작", systemImage: "square.and.pencil")
-                }.frame(minHeight: 44).disabled(identity.isEmpty)
             }
             if loading { ProgressView("대화를 불러오고 있습니다") }
             if let error { Text(error).foregroundStyle(.red); Button("다시 불러오기") { Task { await load() } }.frame(minHeight: 44).disabled(loading) }
-            if section == .channels {
-                Section("교회 채널·소모임") {
+            if section != .direct {
+                Section {
                     if !loading && channels.isEmpty { Text("아직 채널이 없습니다. 교회 회원 누구나 만들 수 있습니다.").foregroundStyle(.secondary) }
-                    ForEach((loadedIdentity == identity ? channels : []).indices, id: \.self) { index in
-                        let channel = channels[index]
+                    if !loading && !search.isEmpty && !channels.isEmpty && visibleChannels.isEmpty { Text("검색 결과가 없습니다.").foregroundStyle(.secondary) }
+                    ForEach(visibleChannels.indices, id: \.self) { index in
+                        let channel = visibleChannels[index]
                         if nativeText(channel, "status") == "active" {
                             Button { destination = .channel(channel, organization: organizationID, identity: identity) } label: { channelLabel(channel) }.foregroundStyle(.primary)
                         } else {
@@ -87,25 +114,56 @@ struct NativeCommunityChatHubView: View {
                             }
                         }
                     }
+                } header: {
+                    HStack {
+                        Text("교회 채널·소모임")
+                        Spacer()
+                        Button { creating = true } label: {
+                            Label(channelDraft.frozenPayload == nil ? "채널 만들기" : "생성 결과 확인", systemImage: "plus.circle")
+                                .frame(minHeight: 44)
+                        }.disabled(identity.isEmpty)
+                    }.textCase(nil)
                 }
-            } else {
-                Section("1:1 대화") {
-                    if !loading && conversations.isEmpty { Text("아직 개인 대화가 없습니다. 위에서 교회 회원을 선택해 대화를 시작하세요.").foregroundStyle(.secondary) }
-                    ForEach((loadedIdentity == identity ? conversations : []).indices, id: \.self) { index in
-                        let row = conversations[index]
+            }
+            if section != .channels {
+                Section {
+                    if !loading && conversations.isEmpty { Text("아직 개인 대화가 없습니다. 교회 회원을 선택해 대화를 시작하세요.").foregroundStyle(.secondary) }
+                    if !loading && !search.isEmpty && !conversations.isEmpty && visibleConversations.isEmpty { Text("검색 결과가 없습니다.").foregroundStyle(.secondary) }
+                    ForEach(visibleConversations.indices, id: \.self) { index in
+                        let row = visibleConversations[index]
                         let participants = row["participants"] as? [[String: Any]] ?? []
                         let other = participants.first { nativeText($0, "id").lowercased() != actorID.lowercased() } ?? [:]
                         Button { destination = .direct(nativeText(row, "id"), title: nativeText(other, "display_name", fallback: "교회 회원"), identity: identity) } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(nativeText(other, "display_name", fallback: "교회 회원")).font(.headline)
-                                Text(nativeText(row["last_message"] as? [String: Any] ?? [:], "body", fallback: "대화를 시작해 보세요")).lineLimit(2).font(.subheadline).foregroundStyle(.secondary)
-                            }.padding(.vertical, 6)
+                            HStack(alignment: .top, spacing: 12) {
+                                Image(systemName: "person.crop.circle")
+                                    .font(.title3).foregroundStyle(NativeCommunityChrome.accent)
+                                    .frame(width: 44, height: 44)
+                                    .background(NativeCommunityChrome.card, in: Circle())
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(nativeText(other, "display_name", fallback: "교회 회원")).font(.headline)
+                                    Text(nativeText(row["last_message"] as? [String: Any] ?? [:], "body", fallback: "대화를 시작해 보세요")).lineLimit(2).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.vertical, 6).contentShape(Rectangle())
                         }.foregroundStyle(.primary)
                     }
+                } header: {
+                    HStack {
+                        Text("1:1 대화")
+                        Spacer()
+                        Button { starting = true } label: {
+                            Label("대화 시작", systemImage: "square.and.pencil").frame(minHeight: 44)
+                        }.disabled(identity.isEmpty)
+                    }.textCase(nil)
                 }
             }
             Text(realtime.status).font(.footnote).foregroundStyle(.secondary)
-        }.listStyle(.plain).navigationTitle("채팅").nativePageStyle().refreshable { await load(); connect() }
+        }.listStyle(.insetGrouped).navigationTitle("채팅").nativePageStyle()
+            .tint(NativeCommunityChrome.accent)
+            .refreshable { await load(); connect() }
             .task(id: "\(identity):\(scenePhase == .active):\(tabActive)") {
                 if boundIdentity != identity { clear(); boundIdentity = identity }
                 guard tabActive, scenePhase == .active else { realtime.stop(); return }
@@ -143,12 +201,34 @@ struct NativeCommunityChatHubView: View {
                 }
             }
     }
+    @ViewBuilder private var chatFilters: some View {
+        ForEach(NativeChatSection.allCases, id: \.self) { filter in
+            Button { section = filter } label: {
+                Text(filter.rawValue)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .foregroundStyle(section == filter ? NativeCommunityChrome.canvas : NativePalette.ink)
+                    .background(section == filter ? NativeCommunityChrome.accent : NativeCommunityChrome.card, in: Capsule())
+                    .overlay { Capsule().strokeBorder(NativeCommunityChrome.rule) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(section == filter ? .isSelected : [])
+        }
+    }
     private func channelLabel(_ channel: [String: Any]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(nativeText(channel, "name"), systemImage: nativeText(channel, "visibility") == "private" ? "lock" : "number").font(.headline)
-            if channel["archived"] as? Bool == true { Text("보관된 채널").font(.caption).foregroundStyle(.secondary) }
-            Text(nativeText(channel, "description")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-        }.padding(.vertical, 6)
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: nativeText(channel, "visibility") == "private" ? "lock" : "bubble.left.and.bubble.right")
+                .font(.title3).foregroundStyle(NativeCommunityChrome.accent)
+                .frame(width: 44, height: 44)
+                .background(NativeCommunityChrome.canvas, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(nativeText(channel, "name")).font(.headline)
+                if channel["archived"] as? Bool == true { Text("보관된 채널").font(.caption).foregroundStyle(.secondary) }
+                Text(nativeText(channel, "description")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.vertical, 6)
     }
     private func connect() {
         let actor = identity
@@ -163,7 +243,7 @@ struct NativeCommunityChatHubView: View {
     }
     private func clear() {
         realtime.stop(); reads.invalidate(); loadedIdentity = ""; channels = []; conversations = []; loading = false
-        error = nil; joining = nil; declinedInvitations=[:]; creating = false; starting = false
+        error = nil; joining = nil; declinedInvitations=[:]; creating = false; starting = false; search = ""
         destination = nil; pendingDestination = nil; channelDraft.reset()
     }
     private func finishSheet() {
@@ -235,21 +315,67 @@ private struct NativeChannelCreationView: View {
     @State private var error: String?
     private var identity: String { collaborationIdentity(session) }
     var body: some View {
-        Form {
-            Section("채널 정보") {
-                TextField("이름 (2~60자)", text: $draft.name)
-                TextField("설명 (선택, 500자 이내)", text: $draft.description, axis: .vertical).lineLimit(3...6)
-                Picker("공개 범위", selection: $draft.visibility) { Text("교회 회원 공개").tag("public"); Text("초대받은 회원만").tag("private") }
-            }.disabled(saving || draft.frozenPayload != nil)
-            Text("채널 생성은 교회 임원이나 관리자 권한을 부여하지 않습니다. 비공개 채널은 초대를 받은 회원이 직접 수락해야 참여할 수 있습니다.").font(.footnote).foregroundStyle(.secondary)
-            if draft.frozenPayload != nil && !saving { Text("이전 요청의 결과를 확인할 때까지 입력 내용은 고정됩니다. 닫아도 이 화면에서 같은 요청을 다시 확인할 수 있습니다.").font(.footnote).foregroundStyle(.secondary) }
-            if let error { Text(error).foregroundStyle(.red) }
-            Button(draft.frozenPayload == nil ? "채널 만들고 입장" : "같은 생성 요청 확인") { Task { await save() } }.frame(minHeight: 44)
-                .disabled(saving || identity.isEmpty || !NativeCollaborationPolicy.channelInput(name: draft.name, description: draft.description, visibility: draft.visibility))
-        }.navigationTitle("채널·소모임 만들기")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("채널 공개 범위").font(.headline)
+                    visibilityOption("public", title: "교회 공개 채널", detail: "같은 교회 회원이 검색하고 참여할 수 있습니다.", icon: "person.3")
+                    visibilityOption("private", title: "초대 전용 채널", detail: "초대받은 회원이 직접 수락하면 참여할 수 있습니다.", icon: "lock")
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("채널 이름").font(.headline)
+                    TextField("이름 (2~60자)", text: $draft.name)
+                        .disabled(saving || draft.frozenPayload != nil)
+                        .padding(14).frame(minHeight: 48)
+                        .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(NativeCommunityChrome.rule) }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("채널 설명 (선택)").font(.headline)
+                    TextField("채널의 목적이나 모임 안내를 적어주세요", text: $draft.description, axis: .vertical)
+                        .disabled(saving || draft.frozenPayload != nil)
+                        .lineLimit(3...6).padding(14).frame(minHeight: 96, alignment: .topLeading)
+                        .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(NativeCommunityChrome.rule) }
+                    Text("최대 500자").font(.caption).foregroundStyle(NativePalette.muted)
+                }
+                Text("채널 생성은 교회 임원이나 관리자 권한을 부여하지 않습니다. 채널을 만든 후 관리 화면에서 회원을 초대할 수 있습니다.")
+                    .font(.footnote).foregroundStyle(NativePalette.muted)
+                if draft.frozenPayload != nil && !saving { Text("이전 요청의 결과를 확인할 때까지 입력 내용은 고정됩니다. 닫아도 이 화면에서 같은 요청을 다시 확인할 수 있습니다.").font(.footnote).foregroundStyle(.secondary) }
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(draft.frozenPayload == nil ? "채널 만들고 입장" : "같은 생성 요청 확인") { Task { await save() } }
+                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(saving || identity.isEmpty || !NativeCollaborationPolicy.channelInput(name: draft.name, description: draft.description, visibility: draft.visibility))
+            }
+            .padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
+        }.background(NativeCommunityChrome.canvas)
+            .tint(NativeCommunityChrome.accent)
+            .navigationTitle("채널·소모임 만들기").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() }.disabled(saving) } }
             .onChange(of: identity) { _, _ in dismiss() }
             .interactiveDismissDisabled(saving)
+    }
+    private func visibilityOption(_ value: String, title: String, detail: String, icon: String) -> some View {
+        let selected = draft.visibility == value
+        return Button { draft.visibility = value } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: icon).font(.title3).frame(width: 40, height: 44)
+                    .foregroundStyle(NativeCommunityChrome.accent).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.headline).foregroundStyle(NativePalette.ink)
+                    Text(detail).font(.subheadline).foregroundStyle(NativePalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? NativeCommunityChrome.accent : NativePalette.muted)
+                    .accessibilityHidden(true)
+            }.padding(14).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? NativeCommunityChrome.accent : NativeCommunityChrome.rule, lineWidth: selected ? 2 : 1) }
+        }
+        .buttonStyle(.plain).disabled(saving || draft.frozenPayload != nil)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func save() async {
         let actor = identity; guard !actor.isEmpty, !saving else { return }
@@ -372,36 +498,101 @@ struct NativeGatheringRSVPView: View {
     private var identity: String { collaborationIdentity(session) }
     private var occurrenceID: String { nativeText(occurrence, "occurrence_id", fallback: nativeText(occurrence, "id")) }
     var body: some View {
-        Form {
-            Section("일정·모임") {
-                Text(nativeText(occurrence, "title")).font(.headline)
-                Text(nativeText(occurrence, "starts_at")).foregroundStyle(.secondary)
-                Text(nativeText(occurrence, "location_text")).foregroundStyle(.secondary)
-                Text(nativeText(occurrence, "description"))
-            }
-            Section("나의 참석 응답") {
-                Text(NativeCollaborationPolicy.responseLabel(response ?? nativeText(occurrence, "own_response")))
-                if let position = waitlistPosition { Text("대기 순서: \(position)").foregroundStyle(.secondary) }
-                Text("정원이 찬 경우 참석 요청은 대기로 전환될 수 있습니다.").font(.footnote).foregroundStyle(.secondary)
-                if let error { Text(error).foregroundStyle(.red) }
-                if let pendingResponse {
-                    Button("같은 참석 응답 결과 확인") { Task { await respond(pendingResponse) } }.frame(minHeight: 44).disabled(saving || identity.isEmpty)
-                } else {
-                    ForEach(["yes", "maybe", "no"], id: \.self) { code in
-                        Button(NativeCollaborationPolicy.responseLabel(code)) { Task { await respond(code) } }.frame(minHeight: 44).disabled(saving || identity.isEmpty || nativeText(occurrence, "event_status") == "cancelled" || nativeText(occurrence, "occurrence_status") == "cancelled")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !nativeText(occurrence, "scope_name").isEmpty {
+                        Text(nativeText(occurrence, "scope_name"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(NativeCommunityChrome.accent)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(NativeCommunityChrome.accent.opacity(0.12), in: Capsule())
+                    }
+                    Text(nativeText(occurrence, "title", fallback: "제목 없음"))
+                        .font(.title2.weight(.bold)).foregroundStyle(NativePalette.ink)
+                    if !nativeText(occurrence, "description").isEmpty {
+                        Text(nativeText(occurrence, "description")).font(.body).foregroundStyle(NativePalette.muted)
+                    }
+                }.eventDetailCard()
+
+                VStack(alignment: .leading, spacing: 16) {
+                    detailRow("일시", systemImage: "calendar", value: eventDateLabel)
+                    if !nativeText(occurrence, "location_text").isEmpty {
+                        Divider().overlay(NativeCommunityChrome.rule)
+                        detailRow("장소", systemImage: "mappin.and.ellipse", value: nativeText(occurrence, "location_text"))
+                    }
+                    if !nativeText(occurrence, "host_name").isEmpty {
+                        Divider().overlay(NativeCommunityChrome.rule)
+                        detailRow("주최", systemImage: "person.2", value: nativeText(occurrence, "host_name"))
+                    }
+                }.eventDetailCard()
+
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("참석 여부").font(.headline)
+                        Spacer()
+                        Text(NativeCollaborationPolicy.responseLabel(response ?? nativeText(occurrence, "own_response")))
+                            .font(.caption.weight(.semibold)).foregroundStyle(NativeCommunityChrome.accent)
+                    }
+                    if let pendingResponse {
+                        Button("같은 참석 응답 결과 확인") { Task { await respond(pendingResponse) } }
+                            .frame(minHeight: 44).disabled(saving || identity.isEmpty)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { responseButtons }
+                            VStack(spacing: 8) { responseButtons }
+                        }
+                    }
+                    if let position = waitlistPosition { Text("대기 순서: \(position)").font(.subheadline).foregroundStyle(NativePalette.muted) }
+                    Text("정원이 찬 경우 참석 요청은 대기로 전환될 수 있습니다.").font(.footnote).foregroundStyle(NativePalette.muted)
+                    if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                }.eventDetailCard()
+
+                if !NativeReleaseScope.coreV1 {
+                    NavigationLink("설문·배정·QR·현장 운영") { NativeEventFieldView(occurrenceID: occurrenceID) }
+                        .frame(minHeight: 44)
+                    if UUID(uuidString: nativeText(occurrence,"event_id")) != nil, UUID(uuidString: nativeText(occurrence,"scope_id")) != nil {
+                        NativeExecutiveRecordLinks(eventID: nativeText(occurrence,"event_id"), scopeID: nativeText(occurrence,"scope_id"))
                     }
                 }
             }
-            if !NativeReleaseScope.coreV1 { Section {
-                NavigationLink("설문·배정·QR·현장 운영") { NativeEventFieldView(occurrenceID: occurrenceID) }
-            }
-            if UUID(uuidString: nativeText(occurrence,"event_id")) != nil, UUID(uuidString: nativeText(occurrence,"scope_id")) != nil {
-                NativeExecutiveRecordLinks(eventID: nativeText(occurrence,"event_id"), scopeID: nativeText(occurrence,"scope_id"))
-            }
-            }
-        }.navigationTitle("참석 응답").navigationBarTitleDisplayMode(.inline)
+            .padding(20).frame(maxWidth: 780).frame(maxWidth: .infinity)
+        }
+        .background(NativeCommunityChrome.canvas)
+        .foregroundStyle(NativePalette.ink)
+        .safeAreaPadding(.bottom, 16)
+        .tint(NativeCommunityChrome.accent)
+        .navigationTitle("모임 상세").navigationBarTitleDisplayMode(.inline)
             .onAppear { waitlistPosition = (occurrence["waitlist_position"] as? NSNumber)?.intValue }
             .onChange(of: identity) { _, _ in response = nil; waitlistPosition = nil; pendingResponse = nil; operationID = UUID().uuidString; error = nil }
+    }
+    private var eventDateLabel: String {
+        let raw = nativeText(occurrence, "starts_at")
+        guard let value = NativeEventDraft.parseDate(raw) else { return raw.isEmpty ? "일시 미정" : raw }
+        return NativeEventDraft.dateLabel(value)
+    }
+    private func detailRow(_ title: String, systemImage: String, value: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: systemImage).foregroundStyle(NativeCommunityChrome.accent)
+                .frame(width: 32, height: 32).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(NativePalette.muted)
+                Text(value).font(.subheadline).foregroundStyle(NativePalette.ink)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    @ViewBuilder private var responseButtons: some View {
+        ForEach(["yes", "maybe", "no"], id: \.self) { code in
+            let selected = (response ?? nativeText(occurrence, "own_response")) == code
+            Button { Task { await respond(code) } } label: {
+                Text(NativeCollaborationPolicy.responseLabel(code))
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(selected ? NativeCommunityChrome.canvas : NativePalette.ink)
+                    .background(selected ? NativeCommunityChrome.accent : NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(NativeCommunityChrome.rule) }
+            }.buttonStyle(.plain).disabled(saving || identity.isEmpty || nativeText(occurrence, "event_status") == "cancelled" || nativeText(occurrence, "occurrence_status") == "cancelled")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+        }
     }
     private func respond(_ code: String) async {
         let actor = identity; guard !actor.isEmpty, !saving, UUID(uuidString: occurrenceID) != nil, ["yes", "maybe", "no"].contains(code) else { return }
@@ -413,5 +604,13 @@ struct NativeGatheringRSVPView: View {
             response = nativeText(row, "response"); waitlistPosition = (row["waitlist_position"] as? NSNumber)?.intValue; pendingResponse = nil; operationID = UUID().uuidString; error = nil
         } catch { guard identity == actor else { return }; self.error = "참석 응답 결과를 확인하지 못했습니다. 같은 요청을 확인하면 중복 응답을 방지합니다.\n\(error.localizedDescription)" }
         if identity == actor { saving = false }
+    }
+}
+
+private extension View {
+    func eventDetailCard() -> some View {
+        self.frame(maxWidth: .infinity, alignment: .leading).padding(18)
+            .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(NativeCommunityChrome.rule.opacity(0.8)) }
     }
 }

@@ -30,6 +30,7 @@ const fiveDocumentMigrations = new Map([
   ["2026-08-30", "202608300015_launch_legal_disclosures.sql"],
   ["2026-10-14", "20261014053015_google_auth_consent_rollout.sql"],
   ["2026-11-23", "20261123000500_apple_auth_consent_rollout.sql"],
+  ["2026-12-05", "20261205034049_update_support_contact_consent.sql"],
 ]);
 const routePrefixes = {
   privacy_policy: "privacy",
@@ -108,7 +109,7 @@ for (const row of canonicalRows) {
 
 // The native bundle supports both sides of the Apple rollout. Compare the
 // actual bundled text and digest, not just its claimed SHA-256 field.
-const nativeVersions = new Set(["2026-10-14", "2026-11-23"]);
+const nativeVersions = new Set(["2026-10-14", "2026-11-23", "2026-12-05"]);
 const nativeExpected = new Map(
   canonicalRows.map(({ document }) => document)
     .filter(({ version }) => nativeVersions.has(version))

@@ -23,10 +23,35 @@ struct NativeEmailRecoveryView: View {
     @State private var ticket = UUID()
     var body: some View {
         Form {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    Image(systemName: "lock.rotation")
+                        .font(.title2).foregroundStyle(NativeCommunityChrome.accent)
+                        .frame(width: 52, height: 52)
+                        .background(NativeCommunityChrome.card, in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityHidden(true)
+                    Text("비밀번호를 잊으셨나요?").font(.title2.bold())
+                    Text("가입 시 사용한 이메일 주소로 재설정 안내를 요청해 주세요.")
+                        .font(.subheadline).foregroundStyle(NativePalette.muted)
+                }.padding(.vertical, 8)
+            }.listRowBackground(Color.clear)
             Section("가입한 이메일") {
                 TextField("이메일", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.emailAddress)
-                Button(sent ? "인증 메일 다시 요청" : "비밀번호 재설정 메일 요청") { Task { await request() } }.frame(minHeight: 44).disabled(!email.contains("@") || email.utf8.count > 254)
+                Button(sent ? "인증 메일 다시 요청" : "비밀번호 재설정 메일 요청") { Task { await request() } }
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(!email.contains("@") || email.utf8.count > 254)
                 Text("등록 여부와 관계없이 같은 안내를 표시합니다. Google 계정 비밀번호는 Google에서 복구해 주세요.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if let notice {
+                Section {
+                    Label {
+                        Text(notice).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "envelope.badge")
+                            .foregroundStyle(NativeCommunityChrome.accent)
+                    }
+                    .padding(.vertical, 6)
+                }
             }
             if sent {
                 Section("이메일 인증번호로 재설정") {
@@ -37,9 +62,14 @@ struct NativeEmailRecoveryView: View {
                         .disabled(password != confirmation || !NativeRecoveryPolicy.valid(email: email.trimmingCharacters(in: .whitespacesAndNewlines), code: code, password: password))
                 }
             }
-            if let notice { Section { Text(notice) } }
-            if let error { Section { Text(error).foregroundStyle(.red) } }
-        }.navigationTitle("비밀번호 재설정").navigationBarTitleDisplayMode(.inline).nativePageStyle()
+            if let error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }.navigationTitle("비밀번호 재설정").navigationBarTitleDisplayMode(.inline).nativePageStyle().tint(NativeCommunityChrome.accent)
             .toolbar(.visible, for: .navigationBar)
             .disabled(busy || session.loading).overlay { if busy { ProgressView("처리 중입니다") } }
             .onDisappear { ticket = UUID(); code = ""; password = ""; confirmation = "" }
